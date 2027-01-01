@@ -4,7 +4,7 @@ import { h_flex, InputState } from "gpui-base";
 import { checking, home, nextCommand, props, run, setShared, window } from "herdr";
 import { Side } from "./inbox.js";
 import { OPEN } from "./open.js";
-import { pages } from "./pages.js";
+import { sources } from "./pages.js";
 import { path } from "./feeds.js";
 import { setUp, whenThere } from "./setup.js";
 import { button, rows, setting, text } from "./ui.js";
@@ -27,21 +27,21 @@ export class Windows extends Side {
   async close(cx) { const n = OPEN.indexOf(this); if (n >= 0) OPEN.splice(n, 1); setShared("crew.keys", Date.now()); if (["search", "menu"].includes(this.role) && !this.left) hold(); if (this.set) await this.flush(cx); }
 
   // ---- Settings: crew's own, and those of every other module that is on
-  formSources() { const crew = `${home()}/.crew/bin/crew`, bin = ([a, ...b]) => [path(a), ...b]; return [{ id: "crew", title: "Crew", icon: "users", keeps: true, read: [crew, "settings", "--json"], save: [crew, "act", "crew", "-", "settings"] }, ...pages().filter((p) => p.settings).sort((a, b) => (b.settings.with === "crew") - (a.settings.with === "crew")).map((p) => ({ id: p.id, title: p.settings.with === "crew" ? "Crew" : p.title, icon: p.icon, read: bin(p.settings.read), save: bin(p.settings.save) }))]; }
+  formSources() { const crew = `${home()}/.crew/bin/crew`, bin = ([a, ...b]) => [path(a), ...b]; return [{ id: "crew", title: "Crew", icon: "users", keeps: true, read: [crew, "settings", "--json"], save: [crew, "act", "crew", "-", "settings"] }, ...sources().filter((p) => p.settings).sort((a, b) => (b.settings.with === "crew") - (a.settings.with === "crew")).map((p) => ({ id: p.id, title: p.settings.with === "crew" ? "Crew" : p.title, icon: p.icon, read: bin(p.settings.read), save: bin(p.settings.save) }))]; }
   // A list of names: each with its own remove button, and a menu that finds the next one. Saved at once.
   finder(f, x) {
-    const s = f.inputs[x.key]; s.find = this.watch(`${f.id}|${x.key}`, InputState.new({ value: "", placeholder: x.key === "slack_groups_skip" ? "Find a group" : "Find a person or app" }));
+    const s = f.inputs[x.key]; s.find = this.watch(`${f.id}|${x.key}`, InputState.new({ value: "", placeholder: x.find ?? "Find" }));
     s.find.on("change", (_e, cx) => cx.notify()); s.find.on("submit", (_e, cx) => { const r = this.toAdd(f, x)[0]; if (r && s.find.value().trim()) { this.menuAt = null; this.addName(f, x, r[0]); } cx.notify(); });
   }
   toAdd(f, x) {
     const s = f.inputs[x.key], have = new Set(s.pick.split("\n").map((v) => v.toLowerCase())), q = s.find.value().trim().replace(/\s+/g, " "), low = q.toLowerCase(), name = (v) => x.names[v] ?? v;
     const out = x.known.filter((v) => !have.has(v.toLowerCase()) && name(v).toLowerCase().includes(low)).slice(0, 8).map((v) => [v, name(v), null]);
-    return q && x.key === "slack_skip" && !have.has(low) && !out.some(([, n]) => n.toLowerCase() === low) ? [...out, [low, `Add “${cut(q, 40)}”`, "App"]] : out;
+    return q && x.free && !have.has(low) && !out.some(([, n]) => n.toLowerCase() === low) ? [...out, [low, `Add “${cut(q, 40)}”`, x.free]] : out;
   }
   addName(f, x, v) { const s = f.inputs[x.key]; s.find.set_value(""); this.put(f, x, [...s.pick.split("\n").filter(Boolean), v].join("\n")); }
   listOf(t, f, x, id, more, off) {
-    const s = f.inputs[x.key], group = x.key === "slack_groups_skip", all = s.pick.split("\n").filter(Boolean), found = this.menuAt === `c-${id}` ? this.toAdd(f, x) : [];
-    const kind = (v) => group ? (x.names[v] ? null : Object.values(x.names).some((n) => n.toLowerCase() === `@${v.replace(/^@/, "").toLowerCase()}`) ? null : "Not known") : /^[uw][a-z0-9]{6,}$/i.test(v) ? (x.names[v] ? "Person" : "Name not known") : "App";
+    const s = f.inputs[x.key], all = s.pick.split("\n").filter(Boolean), found = this.menuAt === `c-${id}` ? this.toAdd(f, x) : [];
+    const kind = (v) => x.kinds?.[v] ?? x.free ?? "Not known";
     const add = this.menuButton(t, `c-${id}`, "Add", [{ id: "find", el: div().w_full().p(4).child(this.input(t, id, s.find).w_full()) }, ...found.map(([v, label, sub]) => ({ id: v, label, sub, act: () => this.addName(f, x, v) })), ...(found.length ? [] : [{ head: "Nothing to add with this name" }])], { icon: "plus", off, width: 280, anchor: "top_right", opened: () => { s.find.set_value(""); s.find.focus(); } });
     const line = (v, n) => h_flex().id(`l-${id}-${n}`).w_full().h(32).pl(12).pr(4).gap(8).items_center().child(text(t, x.names[v] ?? v).min_w(0).truncate()).child(div().flex_1().children(kind(v) ? [text(t, kind(v), "small", "muted")] : [])).child(button(t, `rm-${id}-${n}`, "", () => this.put(f, x, all.filter((o) => o !== v).join("\n")), { icon: "close", kind: "quiet", small: true, off, tip: "Remove", name: `Remove ${x.names[v] ?? v}` }));
     return setting(t, `s-${id}`, x.label, x.help, add, { ...more, below: all.length ? rows(t, all.map(line)) : text(t, "None", "small", "muted") });

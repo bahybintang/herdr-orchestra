@@ -40,6 +40,7 @@ A mod tells crew about its pages in its own `mod.json`. Herdr ignores the block,
 | `id`, `title`, `icon` | needed. The id has small letters, digits and `-`, and is not a command of crew such as `search` or `board`. The icon is the name of a picture in crew's `icons/` |
 | `order`, `words` | place among the icons (crew's own are 10 to 70), and more words that Search finds it by |
 | `own` | the mod draws the page itself. crew puts it in the main area. Its `mod.open` must also work, for a Herdr without crew |
+| `hidden` | true: no page and no icon. The module is only a source for the Inbox (`modules/slack`) or a check (`modules/drafts`) |
 | `tone`, `mark` | colour and picture of its items in the Inbox. Without `mark` it is the icon |
 | `choices` | ready answers under its items from `rows`: `[["Start a worker", "Start a worker on this ticket."]]`, the button and what the orchestrator then gets |
 | `left` | who left its open points (`points` in the feed), such as "Your shift". Without it, the title |
@@ -47,8 +48,9 @@ A mod tells crew about its pages in its own `mod.json`. Herdr ignores the block,
 | `act` | the command behind the buttons of the feed. It must refuse to run for an agent |
 | `settings` | its part of the Settings window, see below |
 | `points` | a command that gets the key of an open point that the user marked as done |
-| `read` | a command that reads the other system now and keeps the result. crew runs it every few minutes, with Slack and the limits; `--fresh` means: after a change, so do not reuse a read that runs. Exit code 1 and one line when it fails |
+| `read` | a command that reads the other system now and keeps the result. crew runs it every few minutes, with the limits; `--fresh` means: after a change, so do not reuse a read that runs. Exit code 1 and one line when it fails |
 | `rows` | `{"file": "…", "inbox": true}`: what that read found, for Search and the Inbox, see below |
+| `check` | a command that looks after each read which items of the Inbox are settled, see below |
 | `ask` | a command for the orchestrator. It gets `list` or `show -- <id>` and prints text. The orchestrator runs it with `crew look <id of the page>` |
 | `new`, `seek` | the name of the action that makes a new one ("New ticket"), and the word for its rows in the hint of Search ("tickets") |
 | `window` | true: the page opens as a window of the mod over everything. It gets `props()`: `held`, a name in the shared state to empty when it closes, and `after`, what to open after Escape. `modules/claude-usage` does both |
@@ -69,11 +71,37 @@ A module that lists things from another system writes them in the file of `rows`
 
 `brief` is for the orchestrator's first message. Search shows `find`; a click opens the page, which gets `{"page": "<title>", "more": {"show": "<id>"}}` in Herdr's shared state `crew.page`. With `"inbox": true`, a new key in `open` becomes an item in the Inbox, and the item leaves when the key is gone. What is there at the first read is no news.
 
+### Messages
+
+A module that brings messages uses `news` and `ended` in place of `open`:
+
+```json
+{"at": 1767240000, "warn": "",
+ "news": [{"key": "C01/1767239000.1", "title": "Could you look at this?", "name": "Kim Park", "place": "#website", "who": "Kim Park in #website", "ask": "…", "md": "…", "link": "https://…", "thread": ["C01", "1767239000.1"], "ts": 1767239000.1, "groups": []}],
+ "ended": [{"thread": ["C01", "1767239000.1"], "ts": 1767239900, "how": "you replied"}]}
+```
+
+Each message comes into the Inbox once, and stays when it leaves the list. A newer one in the same thread takes the place of the older. `ended` closes what was open in that thread up to `ts`, with `how` as the reason. `groups` has the names of the groups it was for, empty when it was for the user. Keep messages in the list for a few days, so that a read that crew missed costs nothing. `warn` is shown as an error beside what was found.
+
 `more` can also have `add` (open the field for a new one) or `end` (an open point of the feed, for the item that it was about).
 
 `kit/outside.py` and `kit/outside.js` have all of this for a list of things in another system: the files, one read at a time, the page, the conversation, and two clicks for each write. `modules/jira` is the short example.
 
 `"limits": [{"name": "5h", "used": 31, "resets": "3pm"}]` in the file, and `"limits": true` in `rows`, give the line with Claude's limits above crew's icons.
+
+## Checks
+
+`check` has `run`, and if needed `done` and `after`. crew runs `run` after the reads (`after` names the pages whose read it waits for) with this on standard input: `items`, the open items of the Inbox; `points`, the open points of closed tasks that wait for something; `tasks`, the open tasks. It prints what it found out, and each part may be missing:
+
+```json
+{"clear": {"i12": "site#7 merged"},
+ "points": {"l4": {"draft": {"id": "…"}, "link": "https://…", "sent": 1767239900}},
+ "start": {"title": "…", "ask": "…", "brief": "…", "folder": "~/work", "items": {"i12": "C01/1767239000.1"}},
+ "error": "Gmail: gws is not installed",
+ "say": "text for crew tidy"}
+```
+
+`clear` takes items out of the Inbox with a reason; the user can bring them back, and what they keep is left alone. `points` notes the link of a draft, and with `sent` closes the point. `start` starts one task for those items: only for a choice that the user switched on, and only when each item still has that key. `done` is the command behind `crew pr-done`. `modules/drafts` is the short example, `asked.py` in `modules/github-prs` the long one.
 
 ## Costs
 
@@ -81,7 +109,7 @@ crew runs `cost` every minute. Standard input has the open tasks: `{"items": [{"
 
 ## Settings
 
-`read` prints a form as JSON: `{"rev": "…", "groups": [{"id", "title", "icon", "fields": [{"key", "label", "help", "kind", "value", …}]}]}`. `modules/on-call/oncall_agent/settings.py` shows every type of field. A number with `range` (`[lowest, highest, step, unit, what stands before it, decimals]`) is a field with minus and plus; your `save` checks the same limits.
+`read` prints a form as JSON: `{"rev": "…", "groups": [{"id", "title", "icon", "fields": [{"key", "label", "help", "kind", "value", …}]}]}`. `modules/on-call/oncall_agent/settings.py` shows every type of field. A number with `range` (`[lowest, highest, step, unit, what stands before it, decimals]`) is a field with minus and plus; your `save` checks the same limits. A `list` can have `known` (what can be added), `names` and `kinds` (what to call each and its kind), `find` (the hint in its search field) and `free` (what a typed text becomes; without it only `known` can be added).
 
 `"stuck": ["why", tone]` in the form means that nothing can be saved now; the window asks again after 10 seconds.
 

@@ -8,10 +8,10 @@ import { History } from "./history.js";
 import { feedRows, press } from "./feeds.js";
 import { INBOX, openSheet } from "./open.js";
 import { EDGE, R, SIDE, SIZE, WIDEST, bare, button, composer, empty, icon, key, sendButton, steps, text as says } from "./ui.js";
-import { ORDER, SOURCES, about, besides, bySource, emoji, mark, moduleSources, originOf, pageFor, sourceOf, titleOf, typeName, unseen, word, wordsOf } from "./source.js";
+import { ORDER, SOURCES, about, besides, bySource, isMessage, emoji, mark, moduleSources, originOf, pageFor, sourceOf, titleOf, typeName, unseen, word, wordsOf } from "./source.js";
 import { ago, clock, crew, cut, day, go, hue, isWeb, midnight, oneLine, plainText, tell, tid, toMain } from "./util.js";
 
-const openIn = (i) => `Open in ${i.source === "slack" ? "Slack" : SOURCES[i.source]?.of?.title ?? "the browser"}`;
+const openIn = (i) => `Open in ${SOURCES[i.source]?.of?.title ?? "the browser"}`;
 const ASKS = { prompt: "Waits for your permission", question: "A worker asks", decision: "The orchestrator asks", point: "Kept for today", close: "Done, may it be closed?" };
 export const DRAFTS = new Map(); // what the user typed and did not send, by question: the side and the Inbox share it, and closing the Inbox loses nothing
 const points_ = (f) => f?.kind === "point" && (f.ask ?? "").startsWith("- ");
@@ -19,7 +19,7 @@ const itemOf = (r) => r?.f ?? r?.i, takes = (r) => Boolean(itemOf(r)) && !r.over
 const later = (i) => (i.until ?? 0) > Date.now() / 1000;
 export const asked = (data) => (data.follow ?? []).filter((i) => !later(i));
 export const need = (data) => bySource([...asked(data), ...(data.inbox ?? []).filter((i) => i.show === "needs").sort((a, b) => b.ts - a.ts)], originOf); // what needs the user now: the count everywhere
-const toGroups = (i) => (i.groups ?? []).map((g) => `@${g}`).join(", "), nameOf = (i) => i.name ?? (i.source === "note" ? "You" : i.source === "slack" ? null : i.key) ?? i.who;
+const toGroups = (i) => (i.groups ?? []).map((g) => `@${g}`).join(", "), nameOf = (i) => i.name ?? (i.source === "note" ? "You" : isMessage(i) ? null : i.key) ?? i.who;
 const two = (n) => String(n).padStart(2, "0"), at = (s) => `${midnight(s) === midnight(Date.now() / 1000, 1) ? "tomorrow" : day(s).replace(/^(Today|Yesterday)$/, (x) => x.toLowerCase())} ${clock(s)}`, stamp = (s) => { const d = new Date(s * 1000); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`; };
 
 export class Inbox extends History {
@@ -216,8 +216,8 @@ export class Inbox extends History {
 
   // A Slack message, a Jira ticket or an own note: the same page as a follow-up.
   itemDetail(t, r) {
-    const i = r.i, slack = i.source === "slack", when = `${day(r.ts)} ${clock(r.ts)}`, text = emoji(i.md || i.ask || i.title), title = titleOf(i), rest = slack ? text : besides(besides(text, i.title), title), links = unseen(i.links?.slice(i.source === "note" ? 0 : 1), text, i.context);
-    return this.page_(`i-${r.id}`, this.head(t, r, slack ? `${i.place[0].toUpperCase()}${i.place.slice(1)}, from ${r.name}` : i.source !== "note" ? i.key ?? "" : "", [i.source !== "note" ? i.who : "", when, toGroups(i) && `to ${toGroups(i)}`].filter(Boolean).join(", ")), !slack && this.big(t, title),
+    const i = r.i, said_ = isMessage(i), when = `${day(r.ts)} ${clock(r.ts)}`, text = emoji(i.md || i.ask || i.title), title = titleOf(i), rest = said_ ? text : besides(besides(text, i.title), title), links = unseen(i.links?.slice(i.source === "note" ? 0 : 1), text, i.context);
+    return this.page_(`i-${r.id}`, this.head(t, r, said_ ? `${i.place[0].toUpperCase()}${i.place.slice(1)}, from ${r.name}` : i.source !== "note" ? i.key ?? "" : "", [i.source !== "note" ? i.who : "", when, toGroups(i) && `to ${toGroups(i)}`].filter(Boolean).join(", ")), !said_ && this.big(t, title),
       r.gone && this.section(t, "Why it was cleared", this.say(t, `${i.cleared}. ${day(i.ended)} ${clock(i.ended)}`)),
       i.before?.length > 0 && this.section(t, "Earlier in this thread", v_flex().w_full().pl(12).gap(10).border_l(2).border_color(t.border).children(i.before.map((b, n) => h_flex().w_full().gap(8).items_start().child(this.avatar(b.name, 20))
         .child(v_flex().flex_1().min_w(0).gap(1).child(h_flex().gap(6).items_center().child(div().text_size(12).font_semibold().text_color(t.muted).child(b.name)).child(div().text_size(11).text_color(t.muted).child(clock(b.ts)))).child(this.md(t, `b-${i.id}-${n}`, emoji(b.md) || "(no text)")))))),

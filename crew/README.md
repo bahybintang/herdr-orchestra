@@ -7,9 +7,9 @@ One chat, the orchestrator, that runs your coding agents in Herdr. You say what 
   <img alt="The orchestrator's chat with the task tree and the next question" src="../preview.png">
 </picture>
 
-It works alone. The other modules ([PRs](../modules/github-prs), [Jira](../modules/jira), [Claude usage](../modules/claude-usage), [on-call](../modules/on-call)) each add a page when they are on.
+It works alone. The other modules ([PRs](../modules/github-prs), [Jira](../modules/jira), [Slack](../modules/slack), [drafts](../modules/drafts), [Claude usage](../modules/claude-usage), [on-call](../modules/on-call)) each add a page or a source when they are on.
 
-**Needs:** macOS, [Herdr](https://herdr.dev), [Claude Code](https://claude.com/claude-code), logged in, and Python 3.9 or newer. For Slack mentions in the Inbox also `slackcli`, logged in.
+**Needs:** macOS, [Herdr](https://herdr.dev), [Claude Code](https://claude.com/claude-code), logged in, and Python 3.9 or newer.
 
 ## Set it up
 

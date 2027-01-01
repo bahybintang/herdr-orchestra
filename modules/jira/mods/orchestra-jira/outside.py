@@ -28,9 +28,11 @@ def sh(*args, timeout=90, env=None):
     except FileNotFoundError: return subprocess.CompletedProcess(args, 127, "", f"{args[0]} is not installed")
     except (OSError, subprocess.TimeoutExpired) as e: return subprocess.CompletedProcess(args, 1, "", str(e))
 
-def ask_json(*args, env=None, timeout=40):
+def ask_json(*args, env=None, timeout=40, empty=None):
+    """A program's JSON. `empty` is the answer when it prints nothing at all."""
     r = sh(*args, timeout=timeout, env=env)
     if r.returncode: raise RuntimeError((r.stderr or r.stdout).strip()[:200] or f"{args[0]} failed")
+    if empty is not None and not r.stdout.strip(): return empty
     at = min((x for x in (r.stdout.find("["), r.stdout.find("{")) if x >= 0), default=0)
     return json.loads(r.stdout[at:])
 
@@ -73,6 +75,42 @@ class Store:
                 signal.alarm(0); [signal.signal(n, h) for n, h in old.items()]
                 run["end"] = time.time(); save(self.path("data.json"), d)
             save(self.path("rows.json"), rows(d)); return d["error"]
+
+# ---- settings of a module, as docs/modules.md describes the form. A field has `of`, which turns the text into the value and raises ValueError with the reason when it cannot be used
+HOST = r"[a-z0-9-]+(\.[a-z0-9-]+)+"
+def host(x): x = re.sub(r"^https?://|/+$", "", x.lower()); return x if re.fullmatch(HOST, x) else no(f"{x[:80] or 'this'} does not look right. Example: company.example.com")
+def no(why): raise ValueError(why)
+def switch(x): return x == "true" if x in ("true", "false") else no("choose on or off.")
+def as_text(v): return "" if v is None else str(v).lower() if isinstance(v, bool) else "\n".join(map(str, v)) if isinstance(v, list) else str(v)
+ON_OFF = {"kind": "choice", "options": [["true", "On"], ["false", "Off"]], "of": switch}
+
+def print_form(groups, now):
+    """`groups`: [{"id", "title", "icon", "fields": [...]}] with the value of each field from `now`."""
+    print(json.dumps({"rev": "", "groups": [{**g, "fields": [{**{k: v for k, v in f.items() if k != "of"}, "value": as_text(now.get(f["key"]))} for f in g["fields"]]} for g in groups]}, ensure_ascii=False))
+
+def save_fields(store, groups, now, text):
+    """Saves all of it or nothing. `was` has the values that the user saw. Returns what is new."""
+    try: d = json.loads(text); values, was = d["values"], d.get("was") or {}; assert values and isinstance(values, dict) and isinstance(was, dict)
+    except (ValueError, KeyError, TypeError, AssertionError): die("Not the settings form.")
+    fields = {f["key"]: f for g in groups for f in g["fields"]}; new = {}
+    for k, v in values.items():
+        if k not in fields: die(f"Not a setting: {str(k)[:100]}")
+        if k in was and as_text(now.get(k)) != was[k]: die(f"{fields[k]['label']}: changed in the meantime, somewhere else. Nothing was saved.")
+        try: new[k] = fields[k]["of"](str(v).strip())
+        except ValueError as e: die(f"{fields[k]['label']}: {e}")
+    save(store.path("config.json"), {**now, **new}); store.log("settings", json.dumps(new, ensure_ascii=False)); print(json.dumps({"ok": True})); return new
+
+CREW = os.environ.get("CREW_HOME") or f"{HOME}/.crew"
+def from_crew(name, keys):
+    """The settings of a module that was a part of crew before version 1.4.0: {crew's name: the name here}. Taken over once; crew's own file is only read."""
+    own = f"{HOME}/.local/share/herdr-modules/{name}/config.json"
+    if os.path.exists(own): return load(own, {}) or {}
+    was = load(f"{CREW}/config.json", {}) or {}; return {new: was[old] for old, new in keys.items() if was.get(old) is not None}
+SLACK = {"slack_workspace": "workspace", "slack_host": "host", "slack_skip": "skip", "slack_groups_skip": "groups_skip", "slack_groups_bots": "groups_bots"}
+def slack_account():
+    """(the settings of the module slack, the user's id there): for a module that reads a thread or a draft."""
+    c = from_crew("slack", SLACK); me = (load(f"{HOME}/.local/share/herdr-modules/slack/known.json", {}) or {}).get("me") or (load(f"{CREW}/state.json", {}) or {}).get("slack_me")
+    return c, me
 
 def run_for_user(cmd, text=None, env=None):
     """Runs the user's action. Ends with the other system's own words when it refuses."""

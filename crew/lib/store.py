@@ -58,11 +58,9 @@ def save(path, data, indent=1):
 CONFIG = f"{ROOT}/config.json"
 # What counts when config.json does not say it. Values of a company (sites, workspace) stand only in config.json. The form for all of it: SETTINGS.
 DEFAULTS = {"max_working": 10, "hands_off_minutes": 10, "away_hours": 3, "worker_model": "claude-opus-5-6", "simple_model": "claude-sonnet-5-6", "worker_effort": "auto", "simple_effort": "auto", "main_model": "claude-opus-5-6", "main_effort": "high", "remote_control": True, "adopt": False, "auto_fresh": False,
-            "fetch_minutes": 5, "sort": True, "sort_minutes": 30, "sort_model": "claude-haiku-5-5", "slack": True, "slack_workspace": None, "slack_host": None, "slack_skip": [], "slack_groups_skip": [], "slack_groups_bots": False,
-            "pr_clear": True, "pr_worker": False, "pr_folder": "~/Documents/Work/PR reviews"}
-# Only by hand in config.json, not in the form. trusted_folders: work folders where Claude does not ask "Trust this folder?". not_pr: words of the company's own document tools, so that
-# a request with one of them is not taken for a pull request. pr_account: the GitHub account for reviews, when gh has more than one. spaces: see space_of().
-BY_HAND = {"trusted_folders": [], "not_pr": [], "pr_account": None, "spaces": {}}
+            "fetch_minutes": 5, "sort": True, "sort_minutes": 30, "sort_model": "claude-haiku-5-5"}
+# Only by hand in config.json, not in the form. trusted_folders: work folders where Claude does not ask "Trust this folder?". spaces: see space_of().
+BY_HAND = {"trusted_folders": [], "spaces": {}}
 def config(): return {**DEFAULTS, **BY_HAND, **load_kept(CONFIG, {})}
 
 @contextlib.contextmanager

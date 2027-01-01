@@ -1,13 +1,12 @@
 // Where an item in the Inbox comes from. The same mark and word stand on the row, the heading, the opened item, the side panel and the count at the top.
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { pages } from "./pages.js";
+import { pages, sources } from "./pages.js";
 import { oneLine, plainText } from "./util.js";
 
 // key: [word on a row, heading, theme color, how the count's tooltip says it, short heading, its name in the choice of types]
 export const SOURCES = {
   session: ["Follow-up", "Follow-ups from your sessions", "accent", (n) => `${n} follow-up${n === 1 ? "" : "s"} from your sessions`, "Follow-ups"],
-  slack: ["Slack", "Slack", "ansi5", (n) => `${n} from Slack`],
   note: ["Your note", "Your own notes", "working", (n) => `${n} of your own notes`, , "Notes"],
   other: Object.assign(["Module", "From a module that is off", "muted", (n) => `${n} from a module that is off`, , "Other"], { mark: "mods/orchestra/icons/layers.svg" }),
 };
@@ -15,7 +14,7 @@ export const typeName = (s) => SOURCES[s][5] ?? SOURCES[s][4] ?? SOURCES[s][1];
 export const ORDER = Object.keys(SOURCES);
 // A module with a feed is a source too, after the follow-ups, and so is one whose rows go in the Inbox, before the notes. It comes and goes with the module.
 export function moduleSources() {
-  const now = pages().filter((p) => p.feed || p.rows?.inbox);
+  const now = sources().filter((p) => p.feed || p.rows?.inbox);
   for (const s of ORDER.filter((s) => SOURCES[s].of && !now.some((p) => p.id === s))) { delete SOURCES[s]; ORDER.splice(ORDER.indexOf(s), 1); }
   for (const p of now) { if (!SOURCES[p.id]) ORDER.splice(p.feed ? 1 : ORDER.indexOf("note"), 0, p.id); SOURCES[p.id] = Object.assign([p.title, p.title, p.tone ?? "blocked", (n) => `${n} from ${p.title}`], { of: p }); }
 }
@@ -40,8 +39,9 @@ const noEmoji = (s) => oneLine(emoji(s));
 export const said = (i) => { const all = noEmoji(plainText(i.md || i.ask || i.title)) || plainText(i.title), part = noEmoji(i.todo ?? ""); return part && same(all).includes(same(part)) ? part : all; };
 export const quoted = (s) => `“${s}”`;
 // The pull requests it is about, by name: a fact read from its links.
-export const about = (i) => i.source === "slack" && /^Review \S+ #\d/.test(i.todo ?? "") ? i.todo : null;
-export const titleOf = (i) => i.source === "slack" ? quoted(said(i)) : i.key && i.title.startsWith(`${i.key} `) ? i.title.slice(i.key.length + 1) : i.title;
+export const isMessage = (i) => Boolean(i.place); // somebody wrote it somewhere: it is shown as their words
+export const about = (i) => isMessage(i) && /^Review \S+ #\d/.test(i.todo ?? "") ? i.todo : null;
+export const titleOf = (i) => isMessage(i) ? quoted(said(i)) : i.key && i.title.startsWith(`${i.key} `) ? i.title.slice(i.key.length + 1) : i.title;
 // What a text says besides its question: nothing is shown twice.
 export function besides(text, title) {
   const all = (text ?? "").trim(), q = oneLine(plainText(title)); if (!all || oneLine(plainText(all)) === q) return "";

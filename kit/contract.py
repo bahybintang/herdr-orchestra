@@ -4,7 +4,7 @@ import re
 
 VERSION = 1  # a mod.json without "version" is version 1. Higher only when an older crew would read a module wrongly; a new key that can be left out does not need it
 OWN = "orchestra"  # crew's own mod: only it may have a page with one of these names, which are commands of crew (orchestra.<id>)
-TAKEN = ("inbox", "history", "settings", "search", "note", "ticket", "main", "next", "fresh", "board", "sidebar", "fold", "work", "back", "esc", "slack", "session", "other")
+TAKEN = ("inbox", "history", "settings", "search", "note", "ticket", "main", "next", "fresh", "board", "sidebar", "fold", "work", "back", "esc", "session", "other")
 TONES = ("blocked", "working", "idle", "dim", "accent", "muted", *(f"ansi{n}" for n in range(1, 7)))
 
 text = lambda v: isinstance(v, str) and bool(v)
@@ -14,11 +14,12 @@ number = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
 filed = lambda v: isinstance(v, dict) and text(v.get("file"))
 pairs = lambda v: isinstance(v, list) and all(isinstance(x, list) and len(x) == 2 and all(text(y) for y in x) for x in v)
 form = lambda v: isinstance(v, dict) and argv(v.get("read")) and argv(v.get("save"))
+looks = lambda v: isinstance(v, dict) and argv(v.get("run")) and ("done" not in v or argv(v["done"])) and isinstance(v.get("after", []), list) and all(text(x) for x in v.get("after", []))
 
 A_TEXT, A_COMMAND, A_FILE = "a text", "a command: a list of texts", "an object with a file"
 # key: [is it right, what it must be]
 PAGE = {"id": [lambda v: text(v) and bool(re.fullmatch(r"[a-z0-9-]{1,30}", v)), "small letters, digits and -, at most 30"], "title": [text, A_TEXT], "icon": [text, "the name of an icon"],
-        "order": [number, "a number"], "words": [lambda v: isinstance(v, str), A_TEXT], "own": [yes, "true or false"], "window": [yes, "true or false"],
+        "order": [number, "a number"], "words": [lambda v: isinstance(v, str), A_TEXT], "own": [yes, "true or false"], "window": [yes, "true or false"], "hidden": [yes, "true or false"], "check": [looks, "an object with the command run"],
         "tone": [text, A_TEXT], "mark": [text, "the path of a picture"], "new": [text, A_TEXT], "seek": [text, A_TEXT], "left": [text, A_TEXT],
         "act": [argv, A_COMMAND], "points": [argv, A_COMMAND], "status": [argv, A_COMMAND], "read": [argv, A_COMMAND], "ask": [argv, A_COMMAND], "cost": [argv, A_COMMAND],
         "feed": [filed, A_FILE], "rows": [filed, A_FILE], "settings": [form, "an object with the commands read and save"], "choices": [pairs, "a list of [button, message]"]}
@@ -62,4 +63,4 @@ def feed(d):
 def rows(d):
     """What is wrong with the file of `rows` (docs/modules.md, Rows)."""
     if not isinstance(d, dict): return ["it is not an object"]
-    return each(d.get("find"), {"id": text, "title": text}, "find") + each(d.get("open"), {"key": text, "title": text}, "open") + each(d.get("limits"), {"name": text, "used": number}, "limit")
+    return each(d.get("find"), {"id": text, "title": text}, "find") + each(d.get("open"), {"key": text, "title": text}, "open") + each(d.get("news"), {"key": text, "title": text, "thread": lambda v: bool(v), "ts": number}, "news") + each(d.get("ended"), {"thread": lambda v: bool(v), "ts": number}, "ended") + each(d.get("limits"), {"name": text, "used": number}, "limit")

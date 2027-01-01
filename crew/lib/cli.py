@@ -1,6 +1,6 @@
 """The commands, one line each."""
-import argparse, sys
-import choices, inbox, leftover, modules, orchestrator, reading, recorder, reviews, sorter, store, tasks
+import checks, argparse, sys
+import choices, inbox, leftover, modules, orchestrator, reading, recorder, sorter, store, tasks
 
 def main():
     p = argparse.ArgumentParser(prog="crew", description="One orchestrator, many workers."); sub = p.add_subparsers(dest="cmd", required=True)
@@ -32,8 +32,8 @@ def main():
     add("review", tasks.cmd_review, "mark a finished task as reviewed", task)
     add("close", tasks.cmd_close, "end a task: record the outcome, close its tab", task, o("outcome", nargs="?"), o("--open", action="append", default=[], help="one point that is still open; repeat for more. Start it with who it waits for and its day: \"@Sam 2027-01-11 | text\""), links, flag("--force", "even if it is working"), flag("--keep-open", "leave its tab open"))
     for name in ("points", "loose"): add(name, leftover.cmd_points, "open points of closed tasks" if name == "points" else "the old name of points", o("do", nargs="?", default="list", choices=["list", "set", "done", "remove", "back", "add"]), o("ref", nargs="?", help="its id, several with commas, or the text to add"), o("why", nargs="?", help="how it was settled"), o("--task", help="the task it belongs to (add)"), o("--on", help="the day it comes to the user, or none"), o("--who", help="the person it waits for"), o("--about", help="the subject; points with the same subject come as one"), flag("--undated", "only those without a day"), links, flag("--all", "settled ones too"))
-    add("tidy", reviews.cmd_tidy, "what the recorder would clear or start for pull request items; changes nothing")
-    add("pr-done", reviews.cmd_pr_done, "(pull request workers) add the check mark, confirm it, clear the item", o("item"), o("--pr", action="append", default=[], help="a PR link; needed when the message itself has none"), flag("--dry-run", "check only, change nothing"))
+    add("tidy", checks.cmd_tidy, "what the recorder would clear or start for pull request items; changes nothing")
+    add("pr-done", checks.cmd_pr_done, "(pull request workers) add the check mark, confirm it, clear the item", o("item"), o("--pr", action="append", default=[], help="a PR link; needed when the message itself has none"), flag("--dry-run", "check only, change nothing"))
     add("resume", tasks.cmd_resume, "reopen a task or a past orchestrator chat", task, flag("--focus", "and show it"))
     add("peek", tasks.cmd_peek, "read a worker's terminal", task, o("--lines", type=int, default=60))
     add("edit", tasks.cmd_edit, "fix a task's customer or title", task, o("--customer"), o("--title"))

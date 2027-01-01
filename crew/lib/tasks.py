@@ -1,6 +1,6 @@
 """Tasks: start, answer, report, close, open again."""
 import contextlib, json, os, re, sys, time, uuid
-import chats, delivery, drafts, folders, follow, inbox, leftover, claude_models as models, store, views, window
+import chats, checks, delivery, folders, follow, inbox, leftover, claude_models as models, store, views, window
 
 def find(s, ref):
     ref = ref.lstrip("#")
@@ -206,7 +206,7 @@ def cmd_close(a):
         if store.by_agent() and not a.force and t.get("source") == "adopted": store.die(f"{tid} was started by the user. Close it only when they ask, with --force.")
         term = t.get("terminal")
         t["closed_by"] = "main" if store.by_agent() else "you"
-        if t["closed_by"] == "you" and t.get("kind") != "prs": inbox.did(s, tid, f"Task {tid} ({label(t)}): the user closed it.")
+        if t["closed_by"] == "you" and not t.get("kind"): inbox.did(s, tid, f"Task {tid} ({label(t)}): the user closed it.")
         t.update(state="closed", ended=int(time.time()), outcome=store.clean(outcome), terminal=None, review=False, needs_you=None, question=None, outbox=[])
         t["links"] += [l for l in a.link if l not in t["links"]]
         left = leftover.keep_open(s, t, a.open)
@@ -216,7 +216,7 @@ def cmd_close(a):
     print(f"Closed {tid}  {label(t)}." + "".join(f"\nOpen point {l['id']}{' (unsent draft)' if l['unsent'] else ''}{time.strftime(', back %d %b', time.localtime(l['day'])) if l['day'] else ', no day'}: {l['text'][:160]}" for l in left)); follow.needs_line()
     if any(not l["day"] for l in left): print("Give the ones without a day one: `crew points set <id>,<id> --on <day> --who <person>`.")
     if any(l["unsent"] for l in left):
-        with contextlib.suppress(Exception): drafts.check_drafts()
+        with contextlib.suppress(Exception): checks.check("drafts")
     if wt:
         top = path + wt[len(path):].split("/")[0]
         main_repo = store.sh("git", "-C", top, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.strip()

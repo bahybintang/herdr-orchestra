@@ -80,17 +80,17 @@ def place_pages():
     store.save(store.LAYOUT, d)
 
 def show_pages():
-    """For the panel: view/pages.json. Written only when it changed. Nothing found is a read that failed, not a setup without pages."""
+    """For the panel: view/pages.json, also with the sources that have no page (`hidden`). Written only when it changed. Nothing found is a read that failed, not a setup without pages."""
     path = f"{store.ROOT}/view/pages.json"; now = {"pages": pages()}
     if now["pages"] and store.load(path, None) != now: store.save(path, now)
     return now["pages"]
 
 def cmd_pages(a):
-    for p in show_pages(): print(f"{p['id']:10} {p['title']:10} from {p['mod']}")
+    for p in show_pages(): print(f"{p['id']:10} {p['title']:10} from {p['mod']}{', no page of its own' if p.get('hidden') else ''}")
     for mod, why in read_pages()[1].items(): print(f"! {mod}: {'; '.join(why)}")
 
 def cmd_open(a):
-    if a.page in {p["id"] for p in pages()}: cmd = ["herdr-app", "do", f"orchestra.{a.page}"]
+    if a.page in {p["id"] for p in pages() if not p.get("hidden")}: cmd = ["herdr-app", "do", f"orchestra.{a.page}"]
     elif a.page in ("oncall", "prs", "jira", "usage"): store.die(f"The page {a.page} is not there: its module is off or not installed.")
     elif a.page in ("board", "board-off"):  # the details beside the chat
         if a.page == "board": store.sh("herdr-app", "do", "layout.select", '{"stack":"crew-body","child":"crew-home"}')
@@ -135,6 +135,11 @@ def point_done(l):
     """The user's own click also settles it at its module."""
     p = next((p for p in pages() if p["id"] == l.get("page", "oncall")), {})
     if p.get("points"): program(p["points"], l["oncall"])
+
+def form_of(p):
+    """The groups of a module's settings, or none when it does not answer."""
+    try: return json.loads(program(p["settings"]["read"]).stdout)["groups"]
+    except (ValueError, KeyError, TypeError): return []
 
 def module_program(*args): return store.sh(sys.executable, os.path.expanduser("~/.local/share/herdr-modules/program/module"), *args)
 

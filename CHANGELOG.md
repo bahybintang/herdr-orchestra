@@ -4,6 +4,14 @@ What changed for the people who use Herdr Orchestra. The on-call agent has [its 
 
 Update: `git pull`, then `./module install <name>` for each part you use. Each install prints how to go back.
 
+## 1.4.0, 1 January 2027
+
+- Slack, drafts and PR requests are modules now. An update of `crew` brings `slack` and `drafts` along when you used them, with your settings and without reading anything twice. Your Inbox, tasks and history stay as they are.
+- "Read Slack" is now the switch of the module Slack in Settings. What was set for PR requests is under "GitHub PRs".
+- Do you use Slack without the module `github-prs`? Then a message that asks for a review no longer leaves the Inbox by itself when the PR is merged. Install `github-prs` to have that back.
+- A read that is stopped by a restart says so. Before, it said that it took too long.
+- For who writes a module: `hidden`, `check` and messages (`news`, `ended`) in [docs/modules.md](docs/modules.md). Any module can now bring messages, or clear what is settled.
+
 ## 1.3.0, 1 January 2027
 
 - Nothing changes for you: same commands, same data. crew's program, one file of 2,500 lines, is now 20 parts in `crew/lib/`, the largest under 300 lines. Starting, closing and reopening a task have tests.

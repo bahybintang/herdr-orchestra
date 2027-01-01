@@ -69,7 +69,7 @@ def follow_want(t, now):
     if mine or (q and now - q["ts"] > 180):  # the orchestrator did not pick it up
         text = mine or q["text"]; again = ["Try to start it again.", "Do not start it. Close the task."] if not t.get("terminal") else ["Yes, go ahead with what you recommended.", "I cannot decide yet. Give me two or three choices, and what each one means."]
         yield "question", (t.get("asked_user") or t["since"]) if mine else q["ts"], {"title": short_q(text), "ask": text, "options": t.get("options") if mine and t.get("options") else again, "context": t.get("context") or "" if mine else "", "ts": q["ts"] if q else t.get("asked_user") or t["since"]}
-    elif t.get("outcome") and t.get("kind") != "prs" and t.get("finished", 0) > max(t.get("reviewed", 0), t.get("sent_at", 0)) and now - t["finished"] > CLOSE_AFTER:
+    elif t.get("outcome") and not t.get("kind") and t.get("finished", 0) > max(t.get("reviewed", 0), t.get("sent_at", 0)) and now - t["finished"] > CLOSE_AFTER:
         yield "close", t["finished"], {"title": f"“{t['title']}” is done. May it be closed?", "ask": t["outcome"], "options": ["Close it."], "ts": t["finished"]}
 
 def follow_sync(s):

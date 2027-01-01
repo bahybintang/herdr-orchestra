@@ -88,7 +88,7 @@ def build(check=False):
     print("Equal to kit/." if check else f"{len(odd)} files copied from kit/.")
 
 
-ABOUT = ("title", "files", "once", "folders", "links", "services", "made", "needs", "may_stop", "leave_layout", "renamed", "after")  # what module.json can say
+ABOUT = ("title", "files", "once", "folders", "links", "services", "made", "needs", "may_stop", "leave_layout", "renamed", "after", "moved_out")  # what module.json can say
 
 def check(names_):
     """Each module against kit/contract.py, which crew also reads with, and whether what it names is there."""
@@ -105,8 +105,8 @@ def check(names_):
                 ids[p["id"]] = name; icon = f"kit/icons/{p['icon']}.svg"
                 if not os.path.isfile(f"{REPO}/{icon}"): say(f"{p['id']}: no picture {icon}")
                 if p.get("mark") and not os.path.isfile(f"{m.herdr}/{p['mark']}"): say(f"{p['id']}: no picture {p['mark']}")
-                for k in ("act", "points", "status", "read", "ask", "cost"):
-                    say(*(f"{p['id']}: {k} names {x}, which does not exist" for x in p.get(k, []) if x.startswith("{mod}/") and not os.path.isfile(x.replace("{mod}", at))))
+                for k, command in [*((k, p.get(k)) for k in ("act", "points", "status", "read", "ask", "cost")), *((f"{a} {k}", (p.get(a) or {}).get(k)) for a, k in (("check", "run"), ("check", "done"), ("settings", "read"), ("settings", "save")))]:
+                    say(*(f"{p['id']}: {k} names {x}, which does not exist" for x in command or [] if x.startswith("{mod}/") and not os.path.isfile(x.replace("{mod}", at))))
     if bad: die("\n".join(bad))
     print(f"{', '.join(names_)}: as crew expects, version {contract.VERSION}.")
 
@@ -337,18 +337,36 @@ class Module:
         if self.own and not page:
             if subprocess.run(["/bin/sh", f"{self.dir}/install.sh", *rest]).returncode: sys.exit(1)  # it has said why
             if (need := self.about.get("needs")) and not os.path.exists(self.place(need)): print(f"Then run this again: ./module install {self.name}"); return
+        was, old_version = bool(self.record.get("files")), self.record.get("version")
         old = self.old_names(); moved = any(old.values()); part = lambda ks: self.new_keys(ks, old)
         keys = load(f"{self.herdr}/keys.json", {}); merged, kept = self.merge_keys(keys, part(load(f"{APP}/keys.json", {})), part(self.record.get("keys", {})))  # read all before anything is written
         others = self.other_layouts(old) if moved else {}; shown, ours = self.shown()
         files = self.files(); links = {self.place(a): self.place(b) for a, b in self.about.get("links", {}).items()}; services = self.about.get("services", {}) if not page else {}
         folders = [f"{APP}/{d}/{m}" for m in {**dict.fromkeys(self.mods), **dict.fromkeys(x for a in old["mods"].items() for x in a)} for d in (("mods", "data") if moved else ("mods",))]
         gone = [p for p in self.record.get("files", {}) if p not in files and os.path.exists(p)]; inside = lambda p: p.startswith(tuple(f"{x}/" for x in folders))
-        undo = self.backup([*folders, *(p for p in [*files, *gone] if not inside(p)), *links, *(f"{HOME}/Library/LaunchAgents/{s}.plist" for s in services), f"{APP}/keys.json", f"{self.store}/record.json", f"{PROGRAM}/modules/{self.name}", *(f"{APP}/layouts/.state/{x}.json" for a in old["layouts"].items() for x in a), *([f"{APP}/settings.json"] if old["layouts"] else []), *others], services, self.back_to(shown, old))
+        undo = self.undo = self.backup([*folders, *(p for p in [*files, *gone] if not inside(p)), *links, *(f"{HOME}/Library/LaunchAgents/{s}.plist" for s in services), f"{APP}/keys.json", f"{self.store}/record.json", f"{PROGRAM}/modules/{self.name}", *(f"{APP}/layouts/.state/{x}.json" for a in old["layouts"].items() for x in a), *([f"{APP}/settings.json"] if old["layouts"] else []), *others], services, self.back_to(shown, old))
         self.write(half={p: self.mark(src) for p, src in files.items()})  # what comes: when this stops half-way, the next install knows these files
         try: self.put(files, page, old, shown, others, gone, links, services, keys, merged, ours)
         except BaseException as e:
             print(f"The install of {self.name} stopped half-way{f': {e}' if str(e) else ''}. Run it again, or go back: sh {undo}/undo.sh", file=sys.stderr); raise
+        if was: self.moved_out(old_version, undo)
         print(f"{self.name} {self.record['version']} is installed." + (f" {self.about['after']}" if self.about.get("after") else "") + (f"\nThese shortcuts are yours and stayed: {', '.join(kept)}" if kept else "") + f"\nTo go back: sh {undo}/undo.sh")
+
+    def moved_out(self, before, undo):
+        """What was a part of this module in an older version and is one of its own now (`moved_out` in module.json) comes along with the update, so that nothing stops to work. The undo takes it back too."""
+        number = lambda v: tuple(int(x) for x in (v or "0").split(".")); conf = load(f"{WHERE['crew']}/config.json", {}) or {}; done = []
+        for since, parts in self.about.get("moved_out", {}).items():
+            if number(before) >= number(since): continue
+            for name, when in parts.items():
+                m = Module(name); there = bool(m.record) or m.is_on()
+                if (when.get("only_if_on") and not there) or (there and m.record.get("on") is False) or (k := when.get("set")) and not conf.get(k) or conf.get(when.get("not_off"), True) is False: continue
+                try: m.install([])
+                except SystemExit: print(f"{name} did not come along. Install it by hand: ./module install {name}", file=sys.stderr); continue
+                done.append(m.undo)
+        if done:
+            with open(f"{undo}/undo.sh") as f: text = f.read()
+            with open(f"{undo}/undo.sh", "w") as f: f.write(text.replace("set -e\n", "set -e\n" + "".join(f"sh {shlex.quote(d + '/undo.sh')} >/dev/null  # came along with this update\n" for d in reversed(done)), 1))
+        return done
 
     def put(self, files, page, old, shown, others, gone, links, services, keys, merged, ours):
         moved = any(old.values())

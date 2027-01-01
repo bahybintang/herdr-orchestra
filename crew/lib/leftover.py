@@ -4,7 +4,6 @@ import follow, inbox, modules, store, tasks, views
 
 OPENS = re.compile(r"(?:^|(?<=[\s(]))(?:Open|Still open|Open points?|Not done):\s+")
 UNSENT = re.compile(r"(?i)\bunsent\b[^.;]{0,60}\bdrafts?\b|\bdrafts?\b[^.;]{0,120}\b(?:unsent|not (?:yet |been )?sent)\b")
-SLACK_DRAFT, MAIL_DRAFT = r"\bDr0[A-Z0-9]{7,}\b", r"(?<![\w-])r-?\d{15,}\b"
 
 def open_points(text):
     """The points after "Open:" in an outcome, one per line or semicolon, and any sentence about an unsent draft before it."""
@@ -79,7 +78,7 @@ def cmd_points(a):
     if a.do == "list":
         s = store.peek_state(); rows = [l for l in loose_open(s) if not (a.undated and (l.get("day") or l.get("oncall")))]; print("\n".join(map(loose_line, rows)) or "No open points.")
         if a.all: print("\nSETTLED"); [print(f"{loose_line(l, 160)}\n       {l['state']} {time.strftime('%d %b %H:%M', time.localtime(l['ended']))}{': ' + l['why'] if l['why'] else ''}") for l in sorted((l for l in s.get("loose", {}).values() if l["state"] != "open"), key=lambda l: -l["ended"])]
-        if e := store.load(f"{store.ROOT}/view/sources.json", {}).get("errors", {}).get("drafts"): print(f"Drafts could not be checked: {e}")
+        if e := store.load(f"{store.ROOT}/view/sources.json", {}).get("errors", {}).get("drafts check"): print(f"Drafts could not be checked: {e}")
         return
     if not a.ref: store.die("Which one? `crew points` lists them.")
     by = "main" if store.by_agent() else "you"; day = None if a.on in (None, "none") else views.when(a.on); said = []

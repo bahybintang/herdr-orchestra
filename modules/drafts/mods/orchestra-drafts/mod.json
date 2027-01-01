@@ -1,0 +1,27 @@
+{
+ "place": "none",
+ "title": "Drafts",
+ "crew": {
+  "version": 1,
+  "pages": [
+   {
+    "id": "drafts",
+    "title": "Drafts",
+    "icon": "pencil",
+    "order": 80,
+    "hidden": true,
+    "check": {
+     "run": [
+      "/usr/bin/python3",
+      "-I",
+      "{mod}/drafts.py",
+      "check"
+     ],
+     "after": [
+      "slack"
+     ]
+    }
+   }
+  ]
+ }
+}

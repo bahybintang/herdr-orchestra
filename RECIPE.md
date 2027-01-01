@@ -10,7 +10,7 @@ One chat that runs your coding agents. You talk to an orchestrator; it starts a 
 
 | Mod | Runs | Reads outside its folder | Network |
 |---|---|---|---|
-| `orchestra` | `~/.crew/bin/crew`; `open` for a link you click; `sh` with `pbcopy` to copy; `defaults` (Reduce Motion); `kill -0` (is the reader alive?); the commands that an installed module names in its `mod.json` | `~/.crew/view`; the lists of installed modules | none itself. `crew` starts `claude` and, if you have them, `slackcli`, `gh` and `acli` |
+| `orchestra` | `~/.crew/bin/crew`; `open` for a link you click; `sh` with `pbcopy` to copy; `defaults` (Reduce Motion); `kill -0` (is the reader alive?); the commands that an installed module names in its `mod.json` | `~/.crew/view`; the lists of installed modules | none itself. `crew` starts `claude`. The modules you add bring their own tools, such as `slackcli`, `gh` and `acli` |
 | `orchestra-side` | `~/.crew/bin/crew`; `git` for the branch and its state | `~/.crew/view` | none |
 | `orchestra-machine-add` | `ssh` to a machine you add, `sh`, `open` | your SSH config and host names | the machine you add |
 

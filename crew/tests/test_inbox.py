@@ -96,8 +96,6 @@ class T(unittest.TestCase):
             os.environ.pop("HC_TERMINAL_ID", None); term and os.environ.update(HC_TERMINAL_ID=term)
             for by in (["you"], ["main", "--why", "my own words"]): code, said = self.run_("answer", "c1", "both", "--by", *by); self.assertEqual(code, 1); self.assertIn("can answer a worker", said)
         self.assertEqual((self.s()["tasks"]["c1"]["decisions"], self.sent), ([], []))
-    def test_the_text_for_the_pull_request_worker_speaks_for_nobody(self):
-        self.assertIsNone(__import__("re").search(r"\b(19|20)\d\d\b|asked for these", self.c.PR_ASK + self.c.PR_BRIEF)); self.assertIn("switched on", self.c.PR_BRIEF)
     def test_not_needed(self):
         self.ask(); self.run_("report", "done", "Good.", "--task", "c2"); self.run_("dismiss", "i1"); self.run_("dismiss", "c2"); self.assertEqual(self.open(), []); self.assertEqual(len(self.s()["asks"]), 1); self.assertEqual(self.s()["tasks"]["c2"]["state"], "active")
     def test_later(self):

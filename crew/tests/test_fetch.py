@@ -17,7 +17,7 @@ def one(name, value):
         if os.environ.get("FAIL") == name: raise RuntimeError(name + " is down")
         return value
     return f
-c.pages = lambda: [{"id": "jira", "title": "Jira", "read": ["x"]}, {"id": "prs", "title": "PRs", "read": ["x"]}]; c.slack_on = lambda: "NOSLACK" not in os.environ; c.read_module = lambda p, fresh=False: one(p["id"], None)(); c.fetch_slack = one("slack", ("U1", {}, [], {}, {}, [], [])); c.check_drafts = c.clear_prs = lambda: None
+c.pages = lambda: [{"id": "jira", "title": "Jira", "read": ["x"]}, {"id": "prs", "title": "PRs", "read": ["x"]}, *([{"id": "slack", "title": "Slack", "read": ["x"]}] if "NOSLACK" not in os.environ else [])]; c.read_module = lambda p, fresh=False: one(p["id"], None)(); c.check = lambda only=None: {}
 sys.argv = ["crew", "fetch", *sys.argv[1:]]; c.main()
 """ % os.path.join(HERE, "tests")
 

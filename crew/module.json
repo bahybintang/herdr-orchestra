@@ -18,5 +18,6 @@
   "themes": { "command-dark": "herdr-orchestra", "command-light": "herdr-orchestra-light" },
   "mods": { "crew": "orchestra", "crew-side": "orchestra-side", "crew-machine-add": "orchestra-machine-add", "crew-tasks": "orchestra-tasks" }
  },
+ "moved_out": { "1.4.0": { "slack": { "set": "slack_workspace", "not_off": "slack" }, "drafts": {}, "github-prs": { "only_if_on": true } } },
  "after": "In Herdr, choose the layout \"Herdr Orchestra\": Settings, Look."
 }

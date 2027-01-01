@@ -52,11 +52,11 @@ class T(unittest.TestCase):
         self.mod(name, {"pages": [{"id": page, "title": name, "icon": "x", "own": True, "read": ["/usr/bin/python3", "-I", "{mod}/tool.py", "read"], "ask": ["/usr/bin/python3", "-I", "{mod}/tool.py"], "rows": {"file": f"{self.d}/{name}.json", "inbox": inbox}}]})
         with open(f"{self.d}/mods/{name}/tool.py", "w") as f: f.write(f"import json, sys\nif 'read' in sys.argv: json.dump({rows!r}, open({self.d + '/' + name + '.json'!r}, 'w'))\nelse: print(' '.join(sys.argv[1:]))\n")
     def test_a_module_that_reads_brings_its_new_things_in_the_inbox(self):
-        self.c.slack_on = lambda: True; self.c.fetch_slack = lambda s: ("U1", {}, [], {}, {}, [], []); self.c.check_drafts = self.c.clear_prs = lambda: None; os.makedirs(f"{self.d}/journal", exist_ok=True); os.makedirs(f"{self.d}/logs", exist_ok=True)
+        os.makedirs(f"{self.d}/journal", exist_ok=True); os.makedirs(f"{self.d}/logs", exist_ok=True)
         row = lambda k: {"key": k, "title": f"{k} T", "ask": "T", "who": "Kim", "link": "u"}; inbox = lambda: [(i["source"], i["key"], i["state"]) for i in self.c.peek_state().get("inbox", {}).values()]
         self.tool("list", "l", {"open": [row("A-1")]}); self.tool("quiet", "q", {"open": [row("Q-1")]}, inbox=False); self.assertEqual(self.c.fetch(None), {}); self.assertEqual(inbox(), [])  # what was there at the first read is no news
         self.tool("list", "l", {"open": [row("A-1"), row("A-2")]}); self.c.fetch(None); self.assertEqual(inbox(), [("l", "A-2", "open")]); self.tool("list", "l", {"open": [row("A-1")]}); self.c.fetch(None); self.assertEqual(inbox(), [("l", "A-2", "done elsewhere")])
-        self.assertEqual(set(self.c.load(f"{self.d}/view/sources.json", {})["at"]), {"l", "q", "slack"}); os.remove(f"{self.d}/mods/list/tool.py"); self.assertEqual(set(self.c.fetch(None)), {"l"}); self.assertEqual(len(inbox()), 1)
+        self.assertEqual(set(self.c.load(f"{self.d}/view/sources.json", {})["at"]), {"l", "q"}); os.remove(f"{self.d}/mods/list/tool.py"); self.assertEqual(set(self.c.fetch(None)), {"l"}); self.assertEqual(len(inbox()), 1)
     def test_the_orchestrator_asks_the_module(self):
         import contextlib, io
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()) as e: self.c.cmd_prs(argparse.Namespace(mine=False, old=False, search=None))
@@ -73,8 +73,38 @@ class T(unittest.TestCase):
     def test_trust_only_where_the_user_said(self):
         own = [f"{self.c.HOME}/.config/herdr-app", self.c.ROOT]; self.assertEqual(self.c.trusted(), own)
         self.conf(trusted_folders=["~/Work/", "", "~", "/"]); self.assertEqual(self.c.trusted(), [f"{self.c.HOME}/Work", *own])
-    def test_words_for_documents(self):
-        self.assertFalse(self.c.not_pr("see wiki.acme.example/x")); self.assertTrue(self.c.not_pr("this change request")); self.conf(not_pr=["Wiki.acme"]); self.assertTrue(self.c.not_pr("see wiki.acme.example/x"))
+    def test_messages_come_in_once_and_the_newest_of_a_thread_stays(self):
+        [os.makedirs(f"{self.d}/{x}", exist_ok=True) for x in ("journal", "logs")]; msg = lambda k, ts, th="T1", **m: {"key": k, "title": f"Text {k}", "thread": ["C1", th], "ts": ts, "name": "Kim", "place": "#x", "md": f"Text {k}", "link": "https://example.com/1", **m}; box = lambda: [(i["key"], i["state"]) for i in self.c.peek_state().get("inbox", {}).values()]
+        give = lambda *news, ended=(), **k: (self.tool("m", "slack", {"news": list(news), "ended": list(ended), **k}), self.c.fetch(None))[1]; old = {"slack": 50.5, "slack_groups": {"S1": 9.5}}
+        with self.c.state() as s: s["seen"] = dict(old); self.c.add_item(s, "slack", "Before", key="C1/0", thread=["C1", "T0"], ts=40)  # as a crew before version 1.4.0 left it
+        give(msg("a", 60)); self.assertEqual(box(), [("C1/0", "open"), ("a", "open")]); give(msg("a", 60), msg("b", 70)); self.assertEqual(box(), [("C1/0", "open"), ("b", "open")], "the newer one takes its place")
+        give(msg("b", 70), msg("c", 80, groups=["ops"])); self.assertEqual(box()[1], ("b", "open"), "one to a group does not replace one to the user"); self.assertEqual(len(box()), 3); give(msg("b", 70)); self.assertEqual(box()[1], ("b", "open"), "a message that is no longer listed is still open")
+        with self.c.state() as s: s["inbox"]["i2"].update(state="answered", ended=int(time.time()))
+        give(msg("b", 70), msg("c", 80)); self.assertEqual(box()[1], ("b", "answered"), "what was settled stays settled"); give(ended=[{"thread": ["C1", "T0"], "ts": 45, "how": "you replied"}, {"thread": ["C1", "T1"], "ts": 75, "how": "you replied"}]); self.assertEqual(box(), [("C1/0", "you replied"), ("b", "answered"), ("c", "open")])
+        s = self.c.peek_state()["seen"]; self.assertEqual((s["slack"], s["slack_groups"]), (80, old["slack_groups"])); self.assertEqual(give(msg("c", 80), warn="only a part"), {"slack": "only a part"})  # an older crew goes on from there after an undo
+    def checker(self, answer, page="drafts", **more):
+        self.mod(page, {"pages": [{"id": page, "title": page, "icon": "x", "hidden": True, "check": {"run": ["/usr/bin/python3", "-I", "{mod}/c.py"], "done": ["/usr/bin/python3", "-I", "{mod}/c.py", "done"], "after": ["slack"]}, **more}]})
+        with open(f"{self.d}/mods/{page}/c.py", "w") as f: f.write(f"import json, sys\nd = json.load(sys.stdin); json.dump(d, open({self.d + '/asked.json'!r}, 'w'))\n{answer}\n")
+    def test_a_check_clears_items_and_settles_points(self):
+        [os.makedirs(f"{self.d}/{x}", exist_ok=True) for x in ("journal", "logs")]; c = self.c
+        with c.state() as s:
+            s["tasks"]["c1"] = {"id": "c1", "title": "T", "customer": "A", "state": "closed", "ended": 1}; [c.add_item(s, "slack", "x", key=f"C/{n}", thread=["C", str(n)], ts=1) for n in range(3)]; s["inbox"]["i2"]["keep"] = True
+            s["loose"] = {"l1": {"id": "l1", "task": "c1", "customer": "A", "title": "T", "text": "Unsent draft", "unsent": True, "draft": None, "links": [], "state": "open", "ts": 1, "log": [], "ended": None, "why": ""}}
+        self.checker("print(json.dumps({'clear': {'i1': 'merged', 'i2': 'merged', 'i9': 'x'}, 'points': {'l1': {'draft': {'id': 'D1'}, 'link': 'https://x/1', 'sent': 5}}, 'error': 'Gmail: no login'}))")
+        self.assertEqual(c.fetch(None), {}); s = c.peek_state(); self.assertEqual([i["state"] for i in s["inbox"].values()], ["cleared", "open", "open"]); self.assertEqual(s["inbox"]["i1"]["cleared"], "merged"); l = s["loose"]["l1"]; self.assertEqual((l["state"], l["links"], l["draft"]), ("sent", ["https://x/1"], {"id": "D1"}))
+        asked = c.load(f"{self.d}/asked.json", {}); self.assertEqual(([i["id"] for i in asked["items"]], asked["points"][0]["text"]), (["i1", "i2", "i3"], "Unsent draft")); errors = lambda: c.load(f"{self.d}/view/sources.json", {})["errors"]; self.assertEqual(errors(), {"drafts check": "Gmail: no login"})
+        self.checker("print('{}')"); c.fetch(None); self.assertEqual(errors(), {}); self.checker("sys.exit('broken')"); c.fetch(None); self.assertEqual(errors(), {"drafts check": "broken"}); self.assertEqual(len(c.peek_state()["inbox"]), 3); import shutil; shutil.rmtree(f"{self.d}/mods/drafts"); self.mod("z", {"pages": [{"id": "z", "title": "z", "icon": "x"}]}); c.fetch(None); self.assertEqual(errors(), {}, "a module that is off leaves no error")
+    def test_a_check_starts_one_task_for_its_items(self):
+        import contextlib, io; c = self.c; [os.makedirs(f"{self.d}/{x}", exist_ok=True) for x in ("journal", "logs")]; ran = []; c.launch = ran.append
+        with c.state() as s: [c.add_item(s, "slack", "x", key=f"C/{n}", thread=["C", str(n)], ts=1) for n in range(2)]
+        work = lambda k: f"print(json.dumps({{'start': {{'title': 'Review', 'ask': 'a', 'brief': 'b', 'folder': {self.d + '/work'!r}, 'items': {{'i1': 'C/0', 'i2': {k!r}}}, 'prs': ['u']}}}}))"
+        self.checker(work("C/9"), page="prs"); c.fetch(None); self.assertEqual(ran, [], "an item that changed meanwhile: the next check asks again"); self.checker(work("C/1"), page="prs"); c.fetch(None); c.fetch(None); self.assertEqual(ran, ["c1"]); t = c.peek_state()["tasks"]["c1"]; self.assertEqual((t["kind"], t["items"], t["prs"], t["title"]), ("prs", ["i1", "i2"], ["u"], "Review"))
+        self.checker("print(json.dumps({'why': 'x#1 merged', 'note': ', check mark added', 'say': 'Check mark confirmed.'})) if 'done' in sys.argv else print('{}')", page="prs"); a = argparse.Namespace(item="i1", pr=[], dry_run=False)
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()) as e: c.cmd_pr_done(a)
+        self.assertIn("Only the pull request worker", e.getvalue()); os.environ["HC_TERMINAL_ID"] = "t7"; self.addCleanup(os.environ.pop, "HC_TERMINAL_ID", None)
+        with c.state() as s: s["tasks"]["c1"]["terminal"] = "t7"
+        with contextlib.redirect_stdout(io.StringIO()) as o: c.cmd_pr_done(a)
+        self.assertIn("Check mark confirmed", o.getvalue()); self.assertEqual(c.peek_state()["inbox"]["i1"]["state"], "answered")
 
 
 if __name__ == "__main__": unittest.main()
