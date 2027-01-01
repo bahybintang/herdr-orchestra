@@ -4,6 +4,11 @@ What changed for the people who use Herdr Orchestra. The on-call agent has [its 
 
 Update: `git pull`, then `./module install <name>` for each part you use. Each install prints how to go back.
 
+## 1.3.0, 1 January 2027
+
+- Nothing changes for you: same commands, same data. crew's program, one file of 2,500 lines, is now 20 parts in `crew/lib/`, the largest under 300 lines. Starting, closing and reopening a task have tests.
+- A command that runs while crew is updated waits for the update instead of failing.
+
 ## 1.2.0, 1 January 2027
 
 - `./module list` shows the version of each part, and which one has a newer version in this folder.

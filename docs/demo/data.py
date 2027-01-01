@@ -30,10 +30,9 @@ DONE = [("c8", "Lumen", "Dark mode: review the PR", "Reviewed #34: two comments,
 
 def costs(card, done):
     """Real sums of the invented chats (chats.py), by crew itself."""
-    import importlib.machinery, importlib.util
-    spec = importlib.util.spec_from_loader("crew", importlib.machinery.SourceFileLoader("crew", f"{H}/.crew/bin/crew")); c = importlib.util.module_from_spec(spec); spec.loader.exec_module(c)
+    sys.path.insert(0, f"{H}/.crew/lib"); import reading, store
     rows = [(t["id"], t["title"], t["customer"], "active") for t in card] + [(i, t, name, "closed") for i, name, t, *_ in done]
-    c.peek_state = lambda: {"tasks": {i: dict(id=i, title=t, customer=n, session=f"d0000000-{i}", state=s, ended=ago(200)) for i, t, n, s in rows}, "mains": [{"session": "d0000000-main"}]}; c.cmd_cost(None)
+    store.peek_state = lambda: {"tasks": {i: dict(id=i, title=t, customer=n, session=f"d0000000-{i}", state=s, ended=ago(200)) for i, t, n, s in rows}, "mains": [{"session": "d0000000-main"}]}; reading.cmd_cost(None)
 
 def main():
     terms, card = {}, []

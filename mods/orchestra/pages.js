@@ -1,4 +1,4 @@
-// The pages of the modules that are on. The recorder finds them (pages() in bin/crew) and writes view/pages.json; the top bar, which is always there, hands them to every other part.
+// The pages of the modules that are on. The recorder finds them (pages() in crew/lib/modules.py) and writes view/pages.json; the top bar, which is always there, hands them to every other part.
 // They stay in Herdr's shared state, so the icons are there at once when the window opens.
 import { setShared, shared } from "herdr";
 import { follow } from "./util.js";

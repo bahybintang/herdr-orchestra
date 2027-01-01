@@ -6,7 +6,7 @@ A module is one folder, `modules/<name>/`, in the form that Herdr asks of a shar
 |---|---|
 | `mods/<mod>/` | its Herdr mods. They hold copies of the shared parts in `kit/`, made by `./module build`, because a mod cannot read another mod's files |
 | `keys.json` | its shortcuts, added to the user's own |
-| `module.json` | everything else: other files and where they go, background jobs, what is made during the install |
+| `module.json` | everything else: other files and folders and where they go, background jobs, what is made during the install |
 | `install.sh` | only for a module that installs itself. `./module install` then runs it |
 | `tests/` | its tests. `./test.sh <name>` runs them |
 | `RECIPE.md`, `preview.png` | Herdr's standard description of a shared mod, and its picture |

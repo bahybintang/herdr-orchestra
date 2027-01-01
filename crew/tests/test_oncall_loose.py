@@ -1,12 +1,13 @@
 """python3 crew/tests/test_oncall_loose.py: the open points of another module (the on-call agent) as crew's own, on a crew home of its own."""
-import argparse, importlib.machinery, importlib.util, json, os, tempfile, unittest
+import argparse, sys, json, os, tempfile, unittest
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from loader import Crew
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def crew():
     d = tempfile.mkdtemp(); os.environ["CREW_HOME"] = d; [os.makedirs(f"{d}/{x}") for x in ("view", "journal", "logs")]
-    s = importlib.util.spec_from_loader("crew", importlib.machinery.SourceFileLoader("crew", f"{HERE}/bin/crew")); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
+    m = Crew(d)
     with m.state() as st: st["tasks"]["c1"] = {"id": "c1", "customer": "ACME", "title": "t", "state": "closed", "created": 1, "links": [], "source": "crew"}
     return m
 

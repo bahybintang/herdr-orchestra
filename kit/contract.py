@@ -1,5 +1,5 @@
 """What crew and a module agree on, version 1: the block `crew` in a mod.json, the feed and the rows. crew reads with it, and `./module check` checks with it, so both say the same.
-In words: docs/modules.md and docs/feed.md. A copy stands in crew/bin; change kit/contract.py, then ./module build."""
+In words: docs/modules.md and docs/feed.md. A copy stands in crew/lib; change kit/contract.py, then ./module build."""
 import re
 
 VERSION = 1  # a mod.json without "version" is version 1. Higher only when an older crew would read a module wrongly; a new key that can be left out does not need it

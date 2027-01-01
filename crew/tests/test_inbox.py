@@ -1,6 +1,7 @@
 """python3 crew/tests/test_inbox.py: the Inbox from start to end, on a crew home of its own. Nothing real is read or sent."""
-import argparse, contextlib, datetime as dt, importlib.machinery, importlib.util, io, json, os, tempfile, time, unittest
+import argparse, sys, contextlib, datetime as dt, io, json, os, tempfile, time, unittest
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from loader import Crew
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RULE = "─" * 60; DASH = "╌" * 60
 SCREEN = f"""  earlier output
@@ -29,7 +30,7 @@ SCREEN = f"""  earlier output
 
 def crew():
     d = tempfile.mkdtemp(); os.environ.update(CREW_HOME=d, HERDR_APP_HOME=d); [os.makedirs(f"{d}/{x}") for x in ("view", "journal", "logs")]
-    s = importlib.util.spec_from_loader("crew", importlib.machinery.SourceFileLoader("crew", f"{HERE}/bin/crew")); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); return m
+    m = Crew(d); return m
 
 
 class T(unittest.TestCase):
@@ -160,7 +161,7 @@ class T(unittest.TestCase):
         import datetime; self.assertEqual(len(self.s()["outbox"]), 1); self.assertEqual(self.open(), [])
     def test_the_system_python_reads_it(self):  # the recorder and the panel run it with /usr/bin/python3, an older one
         import subprocess
-        if os.path.exists("/usr/bin/python3"): self.assertEqual(subprocess.run(["/usr/bin/python3", "-c", "import ast,sys; ast.parse(open(sys.argv[1]).read())", f"{HERE}/bin/crew"], capture_output=True, text=True).stderr, "")
+        if os.path.exists("/usr/bin/python3"): self.assertEqual(subprocess.run(["/usr/bin/python3", "-I", f"{HERE}/bin/crew", "--help"], capture_output=True, text=True).stderr, "")
     def test_a_day_is_a_day(self):  # no special rule for any date: what is due comes, and what is added is there at once
         self.run_("close", "c1", "Done.", "--open", f"{self.day(1)} | Call Sam"); self.assertEqual(self.open(), []); self.back("l1", 60); self.assertEqual(self.one()["points"], ["l1"])
         self.run_("add", "Rename the board?"); self.assertIsNone(self.one("i2")["until"]); n = dt.datetime.fromtimestamp(self.c.next_day()); self.assertEqual((n.date() - dt.date.today()).days, 1); self.assertEqual(n.hour, 9)

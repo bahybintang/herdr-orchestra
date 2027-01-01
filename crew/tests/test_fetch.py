@@ -1,10 +1,11 @@
 """python3 crew/tests/test_fetch.py: one read at a time, what the panel can see of it, and how it ends. Nothing real is read."""
-import contextlib, importlib.machinery, importlib.util, io, json, os, signal, subprocess, sys, tempfile, threading, time, unittest
+import contextlib, io, json, os, signal, subprocess, sys, tempfile, threading, time, unittest
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from loader import Crew
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 def crew(d):
-    os.environ.update(CREW_HOME=d, HERDR_APP_HOME=d); s = importlib.util.spec_from_loader("crew", importlib.machinery.SourceFileLoader("crew", f"{HERE}/bin/crew")); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); return m
+    os.environ.update(CREW_HOME=d, HERDR_APP_HOME=d); m = Crew(d); return m
 
 # The real command in a process of its own, with stand-ins for what it reads. HANG names the source that does not answer.
 RUN = """
