@@ -1,12 +1,13 @@
 """python3 crew/tests/test_web.py: tasks that the user starts on the on-call web page, on a crew home of its own."""
-import contextlib, fcntl, importlib.machinery, importlib.util, io, json, os, sys, tempfile, unittest
+import contextlib, fcntl, io, json, os, sys, tempfile, unittest
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from loader import Crew
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def crew():
     d = tempfile.mkdtemp(); os.environ["CREW_HOME"] = d; [os.makedirs(f"{d}/{x}") for x in ("view", "journal", "logs")]
-    s = importlib.util.spec_from_loader("crew", importlib.machinery.SourceFileLoader("crew", f"{HERE}/bin/crew")); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
+    m = Crew(d)
     return m
 
 

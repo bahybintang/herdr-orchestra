@@ -1,5 +1,5 @@
 """python3 tests/test_names.py: every program of this repo only uses names that exist. Python itself finds a missing one when the line runs, which can be weeks later."""
-import builtins, os, subprocess, symtable, unittest
+import ast, builtins, os, subprocess, symtable, unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -24,5 +24,18 @@ class T(unittest.TestCase):
                 n += 1
                 with self.subTest(f): self.assertEqual(missing(text.decode(), f), set())
         self.assertGreater(n, 30)
+
+    def test_the_parts_of_crew_fit_together(self):
+        """store.save in one part is a save that store has, and a part that it imports."""
+        lib = f"{REPO}/crew/lib"; trees = {}
+        for f in sorted(os.listdir(lib)):
+            if f.endswith(".py"):
+                with open(f"{lib}/{f}") as h: trees[f[:-3]] = ast.parse(h.read())
+        has = {n: {x.id for b in t.body for x in ast.walk(b) if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store)} | {b.name for b in t.body if isinstance(b, (ast.FunctionDef, ast.ClassDef))} for n, t in trees.items()}
+        for name, t in trees.items():
+            got = {a.asname or a.name: a.name for b in ast.walk(t) if isinstance(b, ast.Import) for a in b.names}
+            for x in ast.walk(t):
+                if isinstance(x, ast.Attribute) and isinstance(x.value, ast.Name) and got.get(x.value.id) in trees: self.assertIn(x.attr, has[got[x.value.id]], f"{name}: {x.value.id}.{x.attr}, line {x.lineno}")
+                if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Load) and x.id in trees: self.assertIn(x.id, got, f"{name}: {x.id} is not imported, line {x.lineno}")
 
 if __name__ == "__main__": unittest.main()

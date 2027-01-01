@@ -96,7 +96,7 @@ def check(names_):
     spec = importlib.util.spec_from_file_location("contract", f"{REPO}/kit/contract.py"); contract = importlib.util.module_from_spec(spec); spec.loader.exec_module(contract); bad, ids = [], {}
     for name in names_:
         m = Module(name); say = lambda *why: bad.extend(f"{name}: {w}" for w in why)
-        say(*(f"module.json: {k} is not known" for k in m.about if k not in ABOUT), *(f"module.json: {f} does not exist" for f in [*m.about.get("files", {}), *m.about.get("once", {}), *(s for s in m.about.get("services", {}).values() if s)] if not os.path.isfile(f"{m.dir}/{f}")))
+        say(*(f"module.json: {k} is not known" for k in m.about if k not in ABOUT), *(f"module.json: {f} does not exist" for f in [*m.about.get("files", {}), *m.about.get("once", {}), *(s for s in m.about.get("services", {}).values() if s)] if not os.path.exists(f"{m.dir}/{f}")))
         if not m.mods: say("it has no folder in mods/")
         for mod in m.mods:
             at = f"{m.herdr}/mods/{mod}"; ps, wrong = contract.pages(load(f"{at}/mod.json", {}), mod); say(*(f"{mod}/mod.json: {w}" for w in wrong))
@@ -125,7 +125,9 @@ class Module:
     def files(self):
         out = {f"{APP}/mods/{m}/{f}": f"{self.herdr}/mods/{m}/{f}" for m in self.mods for f in files_in(f"{self.herdr}/mods/{m}")}
         out.update({f"{APP}/{d}/{f}": f"{self.herdr}/{d}/{f}" for d in ("themes", "layouts") for f in files_in(f"{self.herdr}/{d}")})
-        return {**out, **{self.place(to): f"{self.dir}/{src}" for src, to in self.about.get("files", {}).items()}}
+        for src, to in self.about.get("files", {}).items():  # a file, or a folder with all that is in it. In this order: what starts the others comes last
+            at = f"{self.dir}/{src}"; out.update({f"{self.place(to)}/{f}": f"{at}/{f}" for f in files_in(at)} if os.path.isdir(at) else {self.place(to): at})
+        return out
 
     def is_on(self): return bool(self.mods) and (all(os.path.isdir(f"{APP}/mods/{m}") for m in self.mods) or any(os.path.exists(p) for p in self.record.get("files", {}) if p.startswith(f"{APP}/mods/")))  # the last: an older version, whose mods had other names
     def write(self, **new): self.record.update(new); save(f"{self.store}/record.json", self.record)
@@ -364,6 +366,7 @@ class Module:
                 if f"{APP}/mods/{m}/{f}" not in files: os.remove(f"{APP}/mods/{m}/{f}")
         for p, d in others.items(): save(p, d)
         if moved: time.sleep(1.5 if REAL else 0); self.leave_old(old, shown)  # Herdr has left the old mods by now
+        if gone: time.sleep(1)  # a command that began just before still loads the old ones
         for p in gone:
             if os.path.exists(p): os.remove(p)
         for at, to in links.items():
