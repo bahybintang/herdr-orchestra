@@ -150,6 +150,7 @@ def cmd_recorder(a):
     own = open(f"{store.ROOT}/.recorder", "a+")
     try: fcntl.flock(own, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError: store.die("A recorder is already running.")
+    with contextlib.suppress(OSError): store.shorten(f"{store.ROOT}/logs/recorder.log")
     print("recorder started", time.strftime("%F %T"), flush=True)
     os.chmod(store.ROOT, 0o700); good = time.time()
     def pulse(bad):

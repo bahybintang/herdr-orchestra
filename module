@@ -12,7 +12,7 @@
 
 The Herdr part of a module has the form of Herdr's own home: mods/, and if it needs them layouts/, themes/ and keys.json. What Herdr does not load is named in module.json.
 crew is the layout at the top of this repo, and its program is in crew/. The others are in modules/<name>/. An install of on-call --page takes only its page in Herdr and leaves the agent as it is."""
-import datetime as dt, fcntl, hashlib, json, os, pwd, shlex, shutil, subprocess, sys, time
+import datetime as dt, fcntl, hashlib, json, os, pwd, re, shlex, shutil, subprocess, sys, time
 
 REPO = os.path.dirname(os.path.realpath(__file__)); HOME = os.path.expanduser("~")
 APP = os.environ.get("HERDR_APP_HOME") or f"{HOME}/.config/herdr-app"
@@ -350,7 +350,14 @@ class Module:
         except BaseException as e:
             print(f"The install of {self.name} stopped half-way{f': {e}' if str(e) else ''}. Run it again, or go back: sh {undo}/undo.sh", file=sys.stderr); raise
         if was: self.moved_out(old_version, undo)
+        self.forget_old()
         print(f"{self.name} {self.record['version']} is installed." + (f" {self.about['after']}" if self.about.get("after") else "") + (f"\nThese shortcuts are yours and stayed: {', '.join(kept)}" if kept else "") + f"\nTo go back: sh {undo}/undo.sh")
+
+    def forget_old(self, days=90, least=5):
+        """Ways back that nobody takes any more: older than 90 days, and not among the last five of this module."""
+        mine = sorted(d for d in os.listdir(f"{STORE}/backup") if re.fullmatch(re.escape(self.name) + r"-\d{8}-\d{6}(-\d+)?", d)); before = f"{self.name}-{dt.datetime.now() - dt.timedelta(days=days):%Y%m%d-%H%M%S}"
+        for d in mine[:-least]:
+            if d < before: shutil.rmtree(f"{STORE}/backup/{d}", ignore_errors=True)
 
     def moved_out(self, before, undo):
         """What was a part of this module in an older version and is one of its own now (`moved_out` in module.json) comes along with the update, so that nothing stops to work. The undo takes it back too."""
@@ -365,7 +372,7 @@ class Module:
                 done.append(m.undo)
         if done:
             with open(f"{undo}/undo.sh") as f: text = f.read()
-            with open(f"{undo}/undo.sh", "w") as f: f.write(text.replace("set -e\n", "set -e\n" + "".join(f"sh {shlex.quote(d + '/undo.sh')} >/dev/null  # came along with this update\n" for d in reversed(done)), 1))
+            with open(f"{undo}/undo.sh", "w") as f: f.write(text.replace("set -e\n", "set -e\n" + "".join(f"[ ! -f {shlex.quote(d + '/undo.sh')} ] || sh {shlex.quote(d + '/undo.sh')} >/dev/null  # came along with this update\n" for d in reversed(done)), 1))
         return done
 
     def put(self, files, page, old, shown, others, gone, links, services, keys, merged, ours):

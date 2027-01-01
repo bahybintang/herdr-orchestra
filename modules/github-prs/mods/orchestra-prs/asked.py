@@ -90,7 +90,9 @@ def judge(d):
     def ask(x):
         if x[1]: return x
         try: return x[0], pr_request(x[0])
-        except Exception as e: bad.append(f"{x[0]['id']}: {e}"); return x[0], f"Slack could not be read: {e}"
+        except Exception as e:
+            if re.search(r"(thread|message|channel)_not_found", str(e)): return x[0], "its message is no longer in Slack"
+            bad.append(f"{x[0]['id']}: {e}"); return x[0], f"Slack could not be read: {e}"
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(4) as pool: seen = list(pool.map(ask, seen))
     urls = [u for _, r in seen if isinstance(r, dict) for u in r["must"]]; st = pr_states(urls) if urls else {}; out = []

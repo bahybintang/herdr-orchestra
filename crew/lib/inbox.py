@@ -156,7 +156,7 @@ def cmd_inbox(a):
     if a.cleared:
         rows = follow.cleared(s, 60)
         print("\n".join(f"{i['id']}  {time.strftime('%d %b %H:%M', time.localtime(i['ended']))}  {i['title'][:80]}\n      {i['cleared']}" for i in rows) or "Nothing was cleared by itself in the last 60 days.")
-        if e := store.load(f"{store.ROOT}/view/sources.json", {}).get("errors", {}).get("pr requests"): print(f"Last check failed: {e}")
+        if e := store.load(f"{store.ROOT}/view/sources.json", {}).get("errors", {}).get("prs check"): print(f"Last check failed: {e}")
         return
     now = time.time(); rows = follow.needs(s); plain = lambda i: f"  {i['id']:<5} [{i['source']}{''.join(' @' + g for g in i.get('groups') or [])}, {views.ago(i['ts'])}] {i['who']}: {i.get('todo') or i['title'][:110]}"
     print(follow.needs_text(s)); [print(follow.follow_line(s, i) if i.get("kind") else plain(i)) for i in rows]

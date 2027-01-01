@@ -42,19 +42,21 @@ def render(s):
     cards = [{**{k: t.get(k) for k in ("id", "customer", "title", "terminal", "source", "since", "model", "folder", "links", "wrote", "created", "options", "context", "outcome", "said_md", "typed")},
               "group": group(t), "now": line_now(t), "tags": tags(t), "held": waits(t), "ask": (t.get("ask") or "")[:400],
               "question": bool((t.get("needs_you") or t.get("question")) and t.get("terminal") and t.get("status") != "blocked")} for t in s["tasks"].values() if t["state"] in store.LIVE]
-    store.save(f"{store.ROOT}/view/board.json", {"tasks": cards, "main": s["main"] and {**s["main"], "held": s["main"].get("waits") if s.get("asks") or s["outbox"] else None}, "max": store.config()["max_working"], "colors": colors, "inbox": [{**i, "show": follow.shown(i)} for i in follow.plain_open(s)], "follow": [follow.follow_card(s, i) for i in follow.follow_open(s)], "settled": [follow.follow_card(s, i) for i in follow.follow_done(s)],
+    store.save_new(f"{store.ROOT}/view/board.json", {"tasks": cards, "main": s["main"] and {**s["main"], "held": s["main"].get("waits") if s.get("asks") or s["outbox"] else None}, "max": store.config()["max_working"], "colors": colors, "inbox": [{**i, "show": follow.shown(i)} for i in follow.plain_open(s)], "follow": [follow.follow_card(s, i) for i in follow.follow_open(s)], "settled": [follow.follow_card(s, i) for i in follow.follow_done(s)],
           "loose": [{k: v for k, v in l.items() if k not in ("draft", "log")} | {"note": leftover.loose_note(l), "back": l.get("day")} for l in leftover.loose_open(s)], "cleared": follow.cleared(s),
           "closed": [{k: t.get(k) for k in ("id", "customer", "title", "outcome", "ended", "closed_by", "links")} for t in sorted((t for t in s["tasks"].values() if t["state"] == "closed" and t.get("session") and t.get("kind") != "prs" and (t.get("ended") or 0) > time.time() - 3 * 86400), key=lambda t: -t["ended"])],
           "finished": sum(1 for t in s["tasks"].values() if t["state"] == "closed" and dt.date.fromtimestamp(t.get("ended") or 0) == dt.date.today())})
     recent = sorted(s["tasks"].values(), key=lambda t: t.get("ended") or t["created"], reverse=True)[:2000]
-    ev = store.events_of({t["id"] for t in recent})
+    ev, start = store.last_events(time.time() - 16 * 86400)  # two days more than the timeline shows, for a task that ran on
     hist = [{**{k: t.get(k) for k in ("id", "customer", "title", "ask", "source", "created", "ended", "state", "outcome", "links", "decisions", "folder", "session", "terminal", "model")},
              "ask": (t.get("ask") or "")[:700], "events": ev.get(t["id"], [])[-40:], "spans": spans(ev.get(t["id"], []), time.time() - 14 * 86400)} for t in recent]
+    for x in hist:
+        if (x["created"] or 0) < start: x.update(light=True, events=[])  # its first events were not read
     room = 700_000  # for tasks in full. An older one has only what the list shows; its page reads the rest with `crew show --json`
     for x in hist:
         if room > 0: room -= len(json.dumps(x))
         if room <= 0: x.update(light=True, ask=x["ask"][:160], outcome=(x["outcome"] or "")[:240] or None, events=[], decisions=[], links=[])
-    store.save(f"{store.ROOT}/view/history.json", {"tasks": hist, "mains": s["mains"][-60:], "colors": colors})
+    store.save_new(f"{store.ROOT}/view/history.json", {"tasks": hist, "mains": s["mains"][-60:], "colors": colors})
 
 def when(text):
     """A time to come back: 30m, 2h, 3d, 14:00 (the next one), 2027-01-04 09:00, or a day (then at 09:00)."""
