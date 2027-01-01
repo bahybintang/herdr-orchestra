@@ -96,7 +96,7 @@ In a few lines: what works, what does not and why, how to open each page, and th
 
 ```bash
 git pull --ff-only && ./module install <name>   # update
-./module list                                   # what is on
+./module list                                   # what is on, its version, and if this folder has a newer one
 ./module off <name>                             # out of Herdr, settings and data stay
 ./module on <name>
 ./module remove <name>                          # the program goes too, settings and data stay

@@ -81,7 +81,7 @@ Each adds a page beside the orchestrator. Turn it off if you do not need it, or 
 In Settings (`cmd-,`), Modules. Or in a terminal, in the folder it was cloned to (`~/.local/share/herdr-orchestra`):
 
 ```bash
-./module list                                  # what is on
+./module list                                  # what is on, and its version
 ./module off jira                              # out of Herdr; its settings and data stay
 ./module on jira
 ./module remove jira                           # the program goes too
