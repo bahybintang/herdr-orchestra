@@ -32,6 +32,27 @@ def load(path, default):
     except FileNotFoundError:
         return default
 
+WARNED = {}  # file -> what is wrong with it, while its last good copy is used
+
+def load_kept(path, default):
+    """state.json or config.json, or the last good copy when it cannot be read: a cut file or a typo must not stop everything."""
+    try: d = load(path, default); assert isinstance(d, dict), "it does not hold an object"; WARNED.pop(path, None); return d
+    except (ValueError, AssertionError) as e: why = str(e)
+    try: d = load(last_of(path), None)
+    except ValueError: d = None
+    if not isinstance(d, dict): die(f"{path} cannot be read ({why}), and there is no good copy of it. Correct it by hand, or move it away to start empty.")
+    if path not in WARNED: print(f"crew: {path} cannot be read ({why}). The last good version is used.", file=sys.stderr)
+    WARNED[path] = f"{os.path.basename(path)} cannot be read: {why}"; return d
+
+def last_of(path): return f"{ROOT}/backup/last-{os.path.basename(path)}"
+
+def keep_last(path):
+    """The file as it is now, which was just read well, becomes the last good copy. A link, so it costs nothing: save() puts a new file in its place."""
+    with contextlib.suppress(OSError):
+        os.makedirs(f"{ROOT}/backup", exist_ok=True); tmp = f"{last_of(path)}.{os.getpid()}"
+        with contextlib.suppress(FileNotFoundError): os.unlink(tmp)
+        os.link(path, tmp); os.replace(tmp, last_of(path))
+
 def save(path, data, indent=1):
     tmp = f"{path}.{os.getpid()}.tmp"
     with open(tmp, "w") as f: json.dump(data, f, indent=indent, ensure_ascii=False); f.write("\n" * (indent > 1))
@@ -45,7 +66,7 @@ DEFAULTS = {"max_working": 10, "hands_off_minutes": 10, "away_hours": 3, "worker
 # Only by hand in config.json, not in the form. trusted_folders: work folders where Claude does not ask "Trust this folder?". not_pr: words of the company's own document tools, so that
 # a request with one of them is not taken for a pull request. pr_account: the GitHub account for reviews, when gh has more than one. spaces: see space_of().
 BY_HAND = {"trusted_folders": [], "not_pr": [], "pr_account": None, "spaces": {}}
-def config(): return {**DEFAULTS, **BY_HAND, **load(CONFIG, {})}
+def config(): return {**DEFAULTS, **BY_HAND, **load_kept(CONFIG, {})}
 
 # No grey suggestions in the chats that crew starts: their box is then empty unless the user typed. Only there; the user's own Claude settings stay.
 QUIET = ["--settings", '{"env":{"CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION":"false"}}']
@@ -59,15 +80,17 @@ def state():
     """Read, change and save the state under one lock. Never call hc inside for long."""
     with open(LOCK, "w") as l:
         fcntl.flock(l, fcntl.LOCK_EX)
-        s = load(STATE, {"next": 1, "tasks": {}, "main": None, "mains": [], "outbox": []})
+        s = load_kept(STATE, {"next": 1, "tasks": {}, "main": None, "mains": [], "outbox": []})
         before = json.dumps(s, sort_keys=True)
         yield s
         follow_sync(s)
         if json.dumps(s, sort_keys=True) != before:
-            save(STATE, s); render(s)
+            if STATE in WARNED: os.replace(STATE, f"{ROOT}/backup/broken-state-{time.strftime('%Y%m%d-%H%M%S')}.json")  # kept, to look at
+            else: keep_last(STATE)
+            save(STATE, s); WARNED.pop(STATE, None); render(s)
 
 def peek_state():
-    return load(STATE, {"next": 1, "tasks": {}, "main": None, "mains": [], "outbox": []})
+    return load_kept(STATE, {"next": 1, "tasks": {}, "main": None, "mains": [], "outbox": []})
 
 def event(task, kind, text="", by=None):
     e = {"ts": int(time.time()), "task": task, "kind": kind, "text": clean(text)[:4000]}
@@ -195,11 +218,14 @@ def render(s):
           "loose": [{k: v for k, v in l.items() if k not in ("draft", "log")} | {"note": loose_note(l), "back": l.get("day")} for l in loose_open(s)], "cleared": cleared(s),
           "closed": [{k: t.get(k) for k in ("id", "customer", "title", "outcome", "ended", "closed_by", "links")} for t in sorted((t for t in s["tasks"].values() if t["state"] == "closed" and t.get("session") and t.get("kind") != "prs" and (t.get("ended") or 0) > time.time() - 3 * 86400), key=lambda t: -t["ended"])],
           "finished": sum(1 for t in s["tasks"].values() if t["state"] == "closed" and dt.date.fromtimestamp(t.get("ended") or 0) == dt.date.today())})
-    recent = sorted(s["tasks"].values(), key=lambda t: t.get("ended") or t["created"], reverse=True)[:300]
+    recent = sorted(s["tasks"].values(), key=lambda t: t.get("ended") or t["created"], reverse=True)[:2000]
     ev = events_of({t["id"] for t in recent})
     hist = [{**{k: t.get(k) for k in ("id", "customer", "title", "ask", "source", "created", "ended", "state", "outcome", "links", "decisions", "folder", "session", "terminal", "model")},
              "ask": (t.get("ask") or "")[:700], "events": ev.get(t["id"], [])[-40:], "spans": spans(ev.get(t["id"], []), time.time() - 14 * 86400)} for t in recent]
-    while len(json.dumps(hist)) > 900_000: hist = hist[:-20]
+    room = 700_000  # for tasks in full. An older one has only what the list shows; its page reads the rest with `crew show --json`
+    for x in hist:
+        if room > 0: room -= len(json.dumps(x))
+        if room <= 0: x.update(light=True, ask=x["ask"][:160], outcome=(x["outcome"] or "")[:240] or None, events=[], decisions=[], links=[])
     save(f"{ROOT}/view/history.json", {"tasks": hist, "mains": s["mains"][-60:], "colors": colors})
 
 # ---- inbox: what waits for the user, besides the workers' questions ----------------
@@ -1866,8 +1892,8 @@ def launch(tid):
             repo = repo_of(folder)
             if not repo: raise RuntimeError(f"{folder} is not in a git repository")
             path, branch = f"{ROOT}/worktrees/{os.path.basename(repo)}-{tid}", f"{slug(t['title'])}-{tid}"
-            r = sh("git", "-C", repo, "worktree", "add", "-b", branch, path)
-            if r.returncode: raise RuntimeError(r.stderr.strip())
+            r = None if os.path.exists(f"{path}/.git") else sh("git", "-C", repo, "worktree", "add", "-b", branch, path)  # there already: this is a second try
+            if r and r.returncode: raise RuntimeError(r.stderr.strip())
             folder = os.path.join(path, os.path.relpath(os.path.realpath(folder), os.path.realpath(repo))); note = f"Own worktree {path}, branch {branch}"
             if not os.path.isdir(folder): folder = path
         if warn := trust(folder): note = f"{note}. {warn}" if note else warn
@@ -2178,6 +2204,8 @@ def cmd_history(a):
         print(f"  {t['id']:<4} {label(t)}  [{t['state']}]\n       {' '.join((t.get('outcome') or t.get('ask') or '').split())[:200]}")
 
 def cmd_show(a):
+    if a.json:
+        t = find(peek_state(), a.task); print(json.dumps({**{k: t.get(k) for k in ("id", "ask", "outcome", "links", "decisions")}, "events": events_of({t["id"]}).get(t["id"], [])[-40:]}, ensure_ascii=False)); return
     with state() as s: t = find(s, a.task)
     print(json.dumps({k: v for k, v in t.items() if k not in ("expect", "launching", "briefed")}, indent=1, ensure_ascii=False))
     for e in events_of({t["id"]}).get(t["id"], []): print(time.strftime("%d %b %H:%M", time.localtime(e["ts"])), e["kind"], f"({e['by']})" if e.get("by") else "", e["text"])
@@ -2295,6 +2323,18 @@ def observe(s, terms, c):
             elif any(x.get("launching", 0) > now - 120 and x["session"] == sid for x in s["tasks"].values()): continue
             adopt(s, term, sid, name, cwd)
 
+def start_again(s, terms, now):
+    """A task that was to start and has no tab: its start was cut off. Its tab may be there already, else it starts once more, and then the user hears of it.
+    Returns the ones to start."""
+    out = []
+    for t in s["tasks"].values():
+        if t["state"] != "active" or t.get("terminal") or t["source"] != "crew" or not t.get("launching") or t.get("needs_you") or now - t["launching"] < 180: continue
+        there = next((n for n, x in terms.items() if t.get("session") and session_of(x)[0] == t["session"]), None)
+        if there: t.update(terminal=there, since=int(now), status=None); event(t["id"], "started", "its tab was found again")
+        elif t.get("again"): t.update(needs_you="Could not start: its tab never opened, twice.", launching=0, since=int(now), asked_user=int(now)); event(t["id"], "error", "could not start, twice")
+        else: t.update(again=int(now), launching=int(now)); event(t["id"], "queued", "its start was cut off, so it starts once more"); out.append(t["id"])
+    return out
+
 def list_tasks(s):
     """Open tasks for Herdr's own search (it reads every mod's `palette` when it opens): typing c36 or a title finds the task."""
     path = f"{APP}/mods/orchestra-tasks/mod.json"
@@ -2327,9 +2367,13 @@ def to_main(m, mt, mem):
     if not ok: print("main not reached:", err, flush=True)
 
 def tick(mem):
+    """One look. True when Herdr answered."""
     terms = snapshot()
-    if terms is None: return
+    if terms is None: return False
     c = config(); now = time.time()
+    if CONFIG not in WARNED and mem.get("config") != (mark := os.stat(CONFIG).st_mtime_ns if os.path.exists(CONFIG) else 0):
+        mem["config"] = mark
+        with contextlib.suppress(OSError): os.makedirs(f"{ROOT}/backup", exist_ok=True); save(last_of(CONFIG), load(CONFIG, {}), 2)
     with state() as s:
         observe(s, terms, c)
         if now - mem.get("listen", 0) > 5: mem["listen"] = now; listen(s)
@@ -2337,6 +2381,7 @@ def tick(mem):
         queue = sorted((t for t in s["tasks"].values() if t["state"] == "queued"), key=lambda t: (not t.get("urgent"), t["created"]))
         start = queue[0]["id"] if queue and busy(s) < c["max_working"] else None
         if start: s["tasks"][start].update(state="active", launching=int(now))
+        starts = [*([start] if start else []), *start_again(s, terms, now)]
         over = [t["id"] for t in s["tasks"].values() if t.get("kind") == "prs" and t["state"] == "active" and t.get("finished", 0) >= t.get("turn_at", 0) > 0 and t.get("status") in ("idle", "done") and not hands_off(t)]
         m = s["main"]; mt = terms.get(m["terminal"]) if m else None
         if mt:
@@ -2353,19 +2398,19 @@ def tick(mem):
         if texts: deliver(tid, "\n\n".join(texts), force=bool((peek_state()["tasks"][tid].get("waits") or {}).get("now")), mem=mem, held=len(texts))
     with contextlib.suppress(OSError): list_tasks(peek_state()); show_pages(); place_pages()
     if now - mem.get("points_at", 0) > 60: mem["points_at"] = now; feed_points()
-    if start: launch(start)
+    for tid in starts: launch(tid)
     if over and now - mem.get("over", 0) > 60: mem["over"] = now; [sh(sys.executable, "-I", os.path.realpath(__file__), "close", tid) for tid in over]  # a pull request batch ends by itself
     for job, every in (("fetch", c.get("fetch_minutes", 5) * 60), ("cost", 60), ("sort", 60)):
         p = mem.get(job)
         if (p is None or p.poll() is not None) and now - mem.get(job + "_at", 0) > every:
             mem[job + "_at"] = now; mem[job] = subprocess.Popen([sys.executable, "-I", os.path.realpath(__file__), job, *(["tick"] if job == "sort" else [])], stdin=subprocess.DEVNULL)
-    if not m: return
+    if not m: return True
     # The orchestrator's terminal is gone, or it is a bare shell after a restart: bring the chat back.
     if not mt or (status_of(mt) is None and now - m["started"] > 90 and now - m["active"] > 90):
         if now - mem.get("revive", 0) > 300:
             mem["revive"] = now; term, old = start_main(resume=m["session"]); print("orchestrator brought back in", term, flush=True)
             if mt: sh("hc", "kill", m["terminal"])
-        return
+        return True
     point_layout(m["terminal"])
     gone = now - m["active"] > c["away_hours"] * 3600
     if c.get("auto_fresh") and gone and dt.date.fromtimestamp(m["started"]) < dt.date.today() and time.localtime().tm_hour >= 4 and status_of(mt) in ("idle", "done"):
@@ -2373,24 +2418,30 @@ def tick(mem):
         screen = sh("hc", "read", "--lines", "0", m["terminal"]).stdout
         if mem.get("screen") != screen: mem["screen"], mem["still"] = screen, now
         elif now - mem["still"] > 60: mem.pop("screen"); cmd_fresh(argparse.Namespace(force=False))
+    return True
 
 def cmd_recorder(a):
     """Wakes on every Herdr change, when a `crew` command or the panel changed the state, every 15 seconds for what only time changes, and every 5 while a
     message waits: Herdr says nothing when a text leaves an input box."""
     import select
-    own = open(f"{ROOT}/.recorder", "w")
+    own = open(f"{ROOT}/.recorder", "a+")
     try: fcntl.flock(own, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError: die("A recorder is already running.")
     print("recorder started", time.strftime("%F %T"), flush=True)
+    os.chmod(ROOT, 0o700); good = time.time()
+    def pulse(bad):
+        """For the window and `crew status`: when the last look went well, and what is wrong."""
+        own.seek(0); own.truncate(); own.write(json.dumps({"at": int(good), "bad": clean(bad)[:300] if bad else None})); own.flush()
     mem, p = {}, None; changed = lambda: os.stat(STATE).st_mtime_ns if os.path.exists(STATE) else 0
     while True:
         if p is None or p.poll() is not None:
             p = subprocess.Popen(["hc", "events", "--json"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
             os.set_blocking(p.stdout.fileno(), False)
-        try: tick(mem)
-        except Exception as e:
-            import traceback; traceback.print_exc(); sys.stderr.flush(); time.sleep(5)
-        s = peek_state(); left = bool(s["outbox"] or s.get("asks") or any(t.get("outbox") for t in s["tasks"].values() if t["state"] == "active"))
+        try:
+            there = tick(mem); good = time.time() if there else good; pulse("; ".join(WARNED.values()) or (None if there else "Herdr does not answer")); s = peek_state()
+        except (Exception, SystemExit) as e:
+            import traceback; traceback.print_exc(); sys.stderr.flush(); pulse(f"{type(e).__name__}: {e}"); time.sleep(5); continue
+        left = bool(s["outbox"] or s.get("asks") or any(t.get("outbox") for t in s["tasks"].values() if t["state"] == "active"))
         mark, end = changed(), time.time() + (5 if left else 15)
         while not select.select([p.stdout], [], [], 0.5)[0] and changed() == mark and time.time() < end: pass
         time.sleep(0.7)  # let a burst settle
@@ -2400,8 +2451,21 @@ def cmd_recorder(a):
         except BlockingIOError: pass
 
 def cmd_status(a):
-    r = sh("launchctl", "print", f"gui/{os.getuid()}/me.crew.recorder"); s = peek_state()
-    print("recorder:", "running" if "state = running" in r.stdout else "NOT running"); print("orchestrator:", s["main"] and s["main"]["terminal"]); print("adopts agents:", bool(config().get("adopt"))); print(f"working: {busy(s)} of {config()['max_working']}")
+    """Is all well: the recorder, the files, the last reads."""
+    s = peek_state(); c = config(); now = time.time(); up = recording(); d = {}
+    with contextlib.suppress(ValueError): d = load(f"{ROOT}/.recorder", {})
+    old = now - d["at"] if d.get("at") else None
+    print("recorder:", "NOT running. Start it: crew restart" if not up else f"running, but its last good look was {ago(d['at'])} ago" if old and old > 120 else "running")
+    if d.get("bad") and up: print("! " + d["bad"])
+    print("orchestrator:", (s["main"] or {}).get("terminal") or "none"); print("adopts agents:", bool(c.get("adopt"))); print(f"working: {busy(s)} of {c['max_working']}, queued: {sum(t['state'] == 'queued' for t in s['tasks'].values())}")
+    v = load(f"{ROOT}/view/sources.json", {})
+    for name, at in sorted((v.get("at") or {}).items()): print(f"{name}: read {ago(at)} ago" + (f". ! The last try failed: {v['errors'][name]}" if (v.get("errors") or {}).get(name) else ""))
+
+def cmd_restart(a):
+    """Starts the recorder again. Workers and chats go on: they do not depend on it."""
+    r = sh("launchctl", "kickstart", "-k", f"gui/{os.getuid()}/me.crew.recorder")
+    if r.returncode: die(f"The recorder did not start: {(r.stderr or r.stdout).strip()[:300]}. Install it again: ./module install crew")
+    print("The recorder starts again.")
 
 def main():
     p = argparse.ArgumentParser(prog="crew", description="One orchestrator, many workers."); sub = p.add_subparsers(dest="cmd", required=True)
@@ -2438,7 +2502,7 @@ def main():
     add("peek", cmd_peek, "read a worker's terminal", task, o("--lines", type=int, default=60))
     add("edit", cmd_edit, "fix a task's customer or title", task, o("--customer"), o("--title"))
     add("board", cmd_board, "what is open", flag("--json", "as JSON")); add("brief", cmd_brief, "the opening brief")
-    add("history", cmd_history, "the journal", o("--customer"), o("--search"), o("--days", type=int, default=14)); add("show", cmd_show, "one task in full", task)
+    add("history", cmd_history, "the journal", o("--customer"), o("--search"), o("--days", type=int, default=14)); add("show", cmd_show, "one task in full", task, flag("--json", "for the panel"))
     add("fresh", cmd_fresh, "start a new orchestrator chat", flag("--force", "even if it is working")); add("status", cmd_status, "is it running"); add("pages", cmd_pages, "the pages of the modules that are on"); add("recorder", cmd_recorder, "(the background recorder)")
     a = p.parse_args(); piped = [k for k in ("text", "outcome", "context", "why", "ask") if getattr(a, k, None) == "-"]
     if len(piped) > 1: die("Only one argument can be read from stdin.")
