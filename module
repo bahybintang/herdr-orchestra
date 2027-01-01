@@ -12,7 +12,7 @@
 
 The Herdr part of a module has the form of Herdr's own home: mods/, and if it needs them layouts/, themes/ and keys.json. What Herdr does not load is named in module.json.
 crew is the layout at the top of this repo, and its program is in crew/. The others are in modules/<name>/. An install of on-call --page takes only its page in Herdr and leaves the agent as it is."""
-import datetime as dt, hashlib, json, os, pwd, shlex, shutil, subprocess, sys, time
+import datetime as dt, fcntl, hashlib, json, os, pwd, shlex, shutil, subprocess, sys, time
 
 REPO = os.path.dirname(os.path.realpath(__file__)); HOME = os.path.expanduser("~")
 APP = os.environ.get("HERDR_APP_HOME") or f"{HOME}/.config/herdr-app"
@@ -37,6 +37,19 @@ def save(path, data):
     with open(tmp, "w", encoding="utf-8") as f: json.dump(data, f, indent=1, ensure_ascii=False); f.write("\n")
     if os.path.exists(path): shutil.copymode(path, tmp)
     os.replace(tmp, path)
+
+def version():
+    """Of this repository. The installed copy of this program has none: there each module's record says it."""
+    try:
+        with open(f"{REPO}/VERSION") as f: return f.read().strip()
+    except FileNotFoundError: return None
+
+def alone():
+    """One ./module at a time: two installs would mix their files."""
+    os.makedirs(STORE, exist_ok=True); own = open(f"{STORE}/.lock", "w")
+    try: fcntl.flock(own, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError: die("Another ./module is at work. Try again when it is done.")
+    return own
 
 def files_in(folder):
     out = []
@@ -142,12 +155,10 @@ class Module:
         if not os.path.exists(dst): return False
         return self.with_terminals(src, dst) == load(dst) if is_layout(dst) else digest(src) == digest(dst)
 
-    # Files that somebody changed after the last install. The terminals in a layout do not count.
+    # Files that somebody changed after the last install. The terminals in a layout do not count, nor does what an install put there that was cut off.
     def touched(self):
-        marks, out = self.record.get("files", {}), []
-        for p, was in marks.items():
-            if os.path.exists(p) and self.mark(p) != was: out.append(p)
-        return out
+        half = self.record.get("half", {})
+        return [p for p, was in self.record.get("files", {}).items() if os.path.exists(p) and self.mark(p) not in (was, half.get(p))]
     def mark(self, p):
         if not is_layout(p): return digest(p)
         def bare(n): return {k: ("terminal" if k == "content" and for_terminal(n) else [bare(c) for c in v if not is_page(c)] if k == "children" else v) for k, v in n.items() if k != "active"}
@@ -331,6 +342,14 @@ class Module:
         folders = [f"{APP}/{d}/{m}" for m in {**dict.fromkeys(self.mods), **dict.fromkeys(x for a in old["mods"].items() for x in a)} for d in (("mods", "data") if moved else ("mods",))]
         gone = [p for p in self.record.get("files", {}) if p not in files and os.path.exists(p)]; inside = lambda p: p.startswith(tuple(f"{x}/" for x in folders))
         undo = self.backup([*folders, *(p for p in [*files, *gone] if not inside(p)), *links, *(f"{HOME}/Library/LaunchAgents/{s}.plist" for s in services), f"{APP}/keys.json", f"{self.store}/record.json", f"{PROGRAM}/modules/{self.name}", *(f"{APP}/layouts/.state/{x}.json" for a in old["layouts"].items() for x in a), *([f"{APP}/settings.json"] if old["layouts"] else []), *others], services, self.back_to(shown, old))
+        self.write(half={p: self.mark(src) for p, src in files.items()})  # what comes: when this stops half-way, the next install knows these files
+        try: self.put(files, page, old, shown, others, gone, links, services, keys, merged, ours)
+        except BaseException as e:
+            print(f"The install of {self.name} stopped half-way{f': {e}' if str(e) else ''}. Run it again, or go back: sh {undo}/undo.sh", file=sys.stderr); raise
+        print(f"{self.name} {self.record['version']} is installed." + (f" {self.about['after']}" if self.about.get("after") else "") + (f"\nThese shortcuts are yours and stayed: {', '.join(kept)}" if kept else "") + f"\nTo go back: sh {undo}/undo.sh")
+
+    def put(self, files, page, old, shown, others, gone, links, services, keys, merged, ours):
+        moved = any(old.values())
         self.take_along(old, shown)
         for d in self.about.get("folders", []): os.makedirs(self.place(d), exist_ok=True)
         for src, to in self.about.get("once", {}).items():
@@ -352,9 +371,8 @@ class Module:
             if os.path.lexists(at): os.remove(at)
             os.symlink(to, at)
         if keys: save(f"{APP}/keys.json", merged)
-        self.write(**({} if shown in ours else {"before": shown}), on=True, keys=keys, files={p: self.mark(p) for p in files}, at=int(time.time())); self.keep_program()
+        self.write(**({} if shown in ours else {"before": shown}), on=True, keys=keys, files={p: self.mark(p) for p in files}, at=int(time.time()), version=version(), half={}); self.keep_program()
         page or self.start()
-        print(f"{self.name} is installed." + (f" {self.about['after']}" if self.about.get("after") else "") + (f"\nThese shortcuts are yours and stayed: {', '.join(kept)}" if kept else "") + f"\nTo go back: sh {undo}/undo.sh")
 
     def keep_program(self):
         to = f"{PROGRAM}/modules/{self.name}"; shutil.rmtree(to, ignore_errors=True)
@@ -424,11 +442,14 @@ def main():
     if do == "build": return build(a[1:] == ["--check"])
     if do == "list" and a[1:] == ["--json"]:
         ms = [Module(n) for n in names()]
-        return print(json.dumps([{"name": m.name, "title": m.about.get("title") or m.name, "on": m.record.get("on") is not False and m.is_on(), "asks": bool(m.about.get("may_stop"))} for m in ms if m.record], ensure_ascii=False))
+        return print(json.dumps([{"name": m.name, "title": m.about.get("title") or m.name, "version": m.record.get("version"), "on": m.record.get("on") is not False and m.is_on(), "asks": bool(m.about.get("may_stop"))} for m in ms if m.record], ensure_ascii=False))
     if do == "list":
-        for name in names(): m = Module(name); print(f"{name:14} {'off' if m.record.get('on') is False else 'on' if m.is_on() else 'not installed':20} {m.about.get('title', '')}")
+        new = version()
+        for name in names():
+            m = Module(name); v = m.record.get("version") or ("before 1.2.0" if m.record else ""); half = bool(m.record.get("half"))
+            print(f"{name:14} {'half installed' if half else 'off' if m.record.get('on') is False else 'on' if m.is_on() else 'not installed':15} {v:13} {m.about.get('title', '')}" + (f"  (here: {new}, ./module install {name})" if new and m.record and v != new else ""))
         return
     if do not in ("install", "on", "off", "remove", "pull") or len(a) < 2 or (do != "install" and len(a) > 2): print(__doc__); sys.exit(0 if do in ("help", "-h", "--help") else 2)
-    m = Module(a[1]); m.install(a[2:]) if do == "install" else getattr(m, do)()
+    own = alone(); m = Module(a[1]); m.install(a[2:]) if do == "install" else getattr(m, do)()
 
 if __name__ == "__main__": main()

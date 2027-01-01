@@ -4,6 +4,13 @@ What changed for the people who use Herdr Orchestra. The on-call agent has [its 
 
 Update: `git pull`, then `./module install <name>` for each part you use. Each install prints how to go back.
 
+## 1.2.0, 1 January 2027
+
+- `./module list` shows the version of each part, and which one has a newer version in this folder.
+- An install that was cut off can be run again. Before, the next one took its half-copied files for changes of yours and refused. It also prints how to go back.
+- Two installs at the same time are refused.
+- The tests also run with the Mac's own Python 3.9, which crew's recorder uses.
+
 ## 1.1.0, 1 January 2027
 
 For who writes a module:

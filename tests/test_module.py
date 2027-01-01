@@ -16,7 +16,7 @@ class T(unittest.TestCase):
     maxDiff = None
     def setUp(self):
         self.home, self.repo = os.path.realpath(tempfile.mkdtemp()), os.path.realpath(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, self.home); self.addCleanup(shutil.rmtree, self.repo)
-        self.env = {**os.environ, "HOME": self.home}; [self.env.pop(k, None) for k in ("HERDR_APP_HOME", "CREW_HOME")]
+        self.env = {**os.environ, "HOME": self.home, "PYTHONDONTWRITEBYTECODE": "1"}; [self.env.pop(k, None) for k in ("HERDR_APP_HOME", "CREW_HOME")]
         self.app = f"{self.home}/.config/herdr-app"; self.mod = f"{self.app}/mods/hello"; self.src = f"{self.repo}/modules/hello"; shutil.copy(f"{HERE}/module", self.repo)
         put(f"{self.src}/mods/hello/main.js", "one"); put(f"{self.src}/mods/hello/icons/a.svg", "<svg/>"); put(f"{self.src}/mods/hello/mod.json", {"place": "none", "crew": {"pages": []}})
         put(f"{self.src}/keys.json", {"global": {"cmd-1": "hello.open", "cmd-2": "hello.shut"}}); put(f"{self.src}/tool", "#!/bin/sh\n"); put(f"{self.src}/config.example.json", {"a": 1})
@@ -44,13 +44,24 @@ class T(unittest.TestCase):
         self.assertEqual({k: json.loads(v) if k.endswith(".json") else v for k, v in before.items()}, {k: json.loads(v) if k.endswith(".json") else v for k, v in after.items()}); self.run_("on", "hello")
     def test_on_and_off_without_the_repo(self):
         self.run_("install", "hello"); shutil.rmtree(self.repo); program = [sys.executable, f"{self.home}/.local/share/herdr-modules/program/module"]; go = lambda *a: subprocess.run([*program, *a], env=self.env, capture_output=True, text=True)
-        self.assertEqual(json.loads(go("list", "--json").stdout), [{"name": "hello", "title": "Hello", "on": True, "asks": False}]); self.assertEqual(go("off", "hello").returncode, 0); self.assertFalse(os.path.exists(self.mod)); self.assertFalse(json.loads(go("list", "--json").stdout)[0]["on"])
+        self.assertEqual(json.loads(go("list", "--json").stdout), [{"name": "hello", "title": "Hello", "version": None, "on": True, "asks": False}]); self.assertEqual(go("off", "hello").returncode, 0); self.assertFalse(os.path.exists(self.mod)); self.assertFalse(json.loads(go("list", "--json").stdout)[0]["on"])
         self.assertEqual(go("on", "hello").returncode, 0); self.assertTrue(os.path.exists(f"{self.mod}/main.js")); self.assertIn("in the repository", go("install", "hello").stderr); self.assertTrue(os.path.exists(f"{self.mod}/main.js"))
         self.assertEqual(go("remove", "hello").returncode, 0); self.assertEqual(json.loads(go("list", "--json").stdout), []); os.makedirs(self.repo)
     def test_an_update_and_the_way_back(self):
         self.run_("install", "hello"); put(f"{self.home}/.hello/config.json", {"a": 2}); before = self.tree(); put(f"{self.src}/mods/hello/main.js", "two"); put(f"{self.src}/mods/hello/new.js", "n"); os.remove(f"{self.src}/mods/hello/icons/a.svg")
         said = self.run_("install", "hello"); self.assertEqual((read(f"{self.mod}/main.js"), os.path.exists(f"{self.mod}/new.js"), os.path.exists(f"{self.mod}/icons/a.svg")), ("two", True, False)); self.assertEqual(json.loads(read(f"{self.home}/.hello/config.json")), {"a": 2})
         subprocess.run(["sh", said.split("To go back: sh ")[1].strip()], check=True, capture_output=True); self.assertEqual(self.tree(), before)
+    def test_an_install_that_was_cut_off_can_be_run_again(self):
+        put(f"{self.repo}/VERSION", "1.0.0"); self.run_("install", "hello"); self.assertIn("1.0.0", self.run_("list")); was = self.tree(); put(f"{self.repo}/VERSION", "2.0.0"); self.assertIn("(here: 2.0.0", self.run_("list"))
+        put(f"{self.src}/mods/hello/icons/a.svg", "<svg>new</svg>"); put(f"{self.src}/mods/hello/main.js", "two"); os.makedirs(f"{self.mod}/main.js.new/x")  # the copy of main.js fails, the picture is there already
+        said = self.run_("install", "hello", ok=False); self.assertIn("stopped half-way", said); self.assertEqual((read(f"{self.mod}/icons/a.svg"), read(f"{self.mod}/main.js")), ("<svg>new</svg>", "one")); self.assertIn("half installed", self.run_("list"))
+        undo = said.split("go back: sh ")[1].split()[0]; shutil.rmtree(f"{self.mod}/main.js.new"); self.run_("install", "hello"); self.assertEqual(read(f"{self.mod}/main.js"), "two"); self.assertNotIn("half", self.run_("list")); self.assertNotIn("here:", self.run_("list"))
+        subprocess.run(["sh", undo], env=self.env, check=True, capture_output=True); self.assertEqual({k: v for k, v in self.tree().items() if "main.js.new" not in k}, was)
+    def test_your_own_change_still_stops_an_install_after_a_cut_off_one(self):
+        self.run_("install", "hello"); put(f"{self.src}/mods/hello/main.js", "two"); os.makedirs(f"{self.mod}/main.js.new/x"); self.run_("install", "hello", ok=False); shutil.rmtree(f"{self.mod}/main.js.new"); put(f"{self.mod}/main.js", "mine"); self.assertIn("were changed after", self.run_("install", "hello", ok=False)); self.assertEqual(read(f"{self.mod}/main.js"), "mine")
+    def test_one_at_a_time(self):
+        import fcntl
+        at = f"{self.home}/.local/share/herdr-modules/.lock"; put(at, ""); own = open(at, "w"); fcntl.flock(own, fcntl.LOCK_EX); self.assertIn("at work", self.run_("install", "hello", ok=False)); own.close(); self.run_("install", "hello")
     def test_a_change_where_it_runs_is_not_lost(self):
         self.run_("install", "hello"); put(f"{self.mod}/main.js", "by hand"); self.assertIn("main.js", self.run_("install", "hello", ok=False)); self.assertEqual(read(f"{self.mod}/main.js"), "by hand")
         self.run_("pull", "hello"); self.assertEqual(read(f"{self.src}/mods/hello/main.js"), "by hand"); self.assertEqual(self.run_("pull", "hello")[:2], "0 "); self.run_("install", "hello", "--force")
