@@ -1,4 +1,5 @@
 """Customer mapping, read from a local file that is never committed: ~/.oncall-agent/customers.json (see config/customers.example.json)."""
+
 import os
 from .kept import read_kept
 from .system import ROOT

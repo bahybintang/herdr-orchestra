@@ -1,4 +1,5 @@
-// What the sidebar knows of spaces, their git and the other machines, adapted from Herdr's shipped spaces mod (tree.js draws it).
+// What the sidebar knows of spaces, their git and the other machines, adapted from Herdr's shipped spaces mod (tree.js
+// draws it).
 
 import { spaces, machines, panes, run, exec, hc, shared, setShared, watchFolder, window, checking } from "herdr";
 
@@ -18,7 +19,7 @@ function spaceLocations(sp, ps) {
     const id = spaceByTab.get(pane.tab);
     if (id && pane.cwd && !cwdBySpace.has(id)) cwdBySpace.set(id, pane.cwd);
   }
-  const locations = sp.map(s => {
+  const locations = sp.map((s) => {
     const machine = s.machine ?? null;
     const cwd = cwdBySpace.get(s.id) ?? s.folder;
     return { machine, cwd, key: JSON.stringify([machine, cwd]) };
@@ -50,16 +51,21 @@ async function both(a, b) {
 }
 
 export const PALETTE = [
-  ["ansi6", "Cyan"], ["ansi3", "Yellow"], ["ansi4", "Blue"],
-  ["ansi5", "Magenta"], ["ansi2", "Green"], ["ansi1", "Red"],
+  ["ansi6", "Cyan"],
+  ["ansi3", "Yellow"],
+  ["ansi4", "Blue"],
+  ["ansi5", "Magenta"],
+  ["ansi2", "Green"],
+  ["ansi1", "Red"],
 ];
 export const DEFAULT_COLOR = PALETTE[0][0];
 // A space's color: the same in the sidebar, the top bar, the lists and the swatches of its menu.
-export const markFill = (t, color) => typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color) ? color : t[color ?? DEFAULT_COLOR] ?? t[DEFAULT_COLOR];
+export const markFill = (t, color) =>
+  typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color) ? color : (t[color ?? DEFAULT_COLOR] ?? t[DEFAULT_COLOR]);
 
 export async function coreMachines() {
   const result = await hc(["machine", "ls", "--json"]);
-  return result.code === 0 ? (JSON.parse(result.stdout).machines ?? []).filter(m => !m.temporary) : null;
+  return result.code === 0 ? (JSON.parse(result.stdout).machines ?? []).filter((m) => !m.temporary) : null;
 }
 
 export class SpaceList {
@@ -77,14 +83,21 @@ export class SpaceList {
     this.machinesLoaded = false;
     try {
       this.reconnecting = JSON.parse(localStorage.getItem("machines.reconnecting") ?? "{}");
-      if (!this.reconnecting || typeof this.reconnecting !== "object" || Array.isArray(this.reconnecting)) this.reconnecting = {};
+      if (!this.reconnecting || typeof this.reconnecting !== "object" || Array.isArray(this.reconnecting))
+        this.reconnecting = {};
       for (const state of Object.values(this.reconnecting)) state.busy = false;
-    } catch { this.reconnecting = {}; }
+    } catch {
+      this.reconnecting = {};
+    }
     if (checking()) return;
     this.refreshMachines(cx);
-    cx.timer.every(15000, cx => { if (window()?.visible) this.refreshMachines(cx); });
+    cx.timer.every(15000, (cx) => {
+      if (window()?.visible) this.refreshMachines(cx);
+    });
     // Refresh only when the refs could have changed (see `due`).
-    cx.timer.every(250, cx => { if (window()?.visible) this.checkNew(cx); });
+    cx.timer.every(250, (cx) => {
+      if (window()?.visible) this.checkNew(cx);
+    });
   }
 
   save(key, value) {
@@ -93,7 +106,8 @@ export class SpaceList {
 
   checkNew(cx) {
     const now = Date.now();
-    const sp = spaces(), ms = machines();
+    const sp = spaces(),
+      ms = machines();
     const due = this.due(now, sp, panes(), ms);
     if (due.size) this.refreshGit(due, cx);
   }
@@ -108,16 +122,22 @@ export class SpaceList {
     const placeByKey = new Map();
     for (const loc of locations) if (loc.cwd) placeByKey.set(loc.key, loc.machine);
     const keys = new Set(placeByKey.keys());
-    for (const k of Object.keys(this.git)) if (!keys.has(k)) {
-      delete this.git[k];
-      delete this.checked[k];
-      this.unsure.delete(k);
-    }
-    const repos = new Set(Object.values(this.git).filter(Boolean).map((g) => g.repo));
-    for (const [repo, pending] of this.watching) if (!repos.has(JSON.stringify([null, repo]))) {
-      this.watching.delete(repo);
-      pending.cancel();
-    }
+    for (const k of Object.keys(this.git))
+      if (!keys.has(k)) {
+        delete this.git[k];
+        delete this.checked[k];
+        this.unsure.delete(k);
+      }
+    const repos = new Set(
+      Object.values(this.git)
+        .filter(Boolean)
+        .map((g) => g.repo),
+    );
+    for (const [repo, pending] of this.watching)
+      if (!repos.has(JSON.stringify([null, repo]))) {
+        this.watching.delete(repo);
+        pending.cancel();
+      }
     const due = new Set([...keys].filter((k) => !(k in this.git)));
     for (const [id, k] of Object.entries(at)) if (this.at[id] && this.at[id] !== k && keys.has(k)) due.add(k);
     this.at = at;
@@ -138,8 +158,7 @@ export class SpaceList {
     const active = window()?.active;
     for (const [key, machine] of placeByKey) {
       if (returned.has(machine)) due.add(key);
-      if (active && (this.git[key] || this.unsure.has(key))
-        && now - (this.checked[key] ?? 0) > FALLBACK) due.add(key);
+      if (active && (this.git[key] || this.unsure.has(key)) && now - (this.checked[key] ?? 0) > FALLBACK) due.add(key);
     }
     return due;
   }
@@ -151,7 +170,7 @@ export class SpaceList {
   }
 
   refreshMachines(cx) {
-    cx.spawn(async cx => {
+    cx.spawn(async (cx) => {
       try {
         const known = await coreMachines();
         if (known) {
@@ -179,18 +198,20 @@ export class SpaceList {
   reconnect(machine, cx) {
     const name = machine.name;
     if (this.reconnecting[name]?.busy) return;
-    const state = this.reconnecting[name] ??= { machine, removed: false };
+    const state = (this.reconnecting[name] ??= { machine, removed: false });
     state.busy = true;
     state.error = null;
     this.save("machines.reconnecting", this.reconnecting);
     cx.notify();
-    cx.spawn(async cx => {
+    cx.spawn(async (cx) => {
       try {
-        const ask = async args => {
+        const ask = async (args) => {
           const r = await hc([...args, "--json"]);
           if (r.code !== 0) {
             let error;
-            try { error = JSON.parse(r.stdout || r.stderr).error?.message; } catch {}
+            try {
+              error = JSON.parse(r.stdout || r.stderr).error?.message;
+            } catch {}
             throw new Error(error || r.stderr || r.stdout || "Couldn't connect.");
           }
         };
@@ -227,9 +248,11 @@ export class SpaceList {
         const keys = [...this.pending];
         this.pending.clear();
         let next = 0;
-        await Promise.all(Array.from({ length: Math.min(AT_ONCE, keys.length) }, async () => {
-          while (next < keys.length) await this.check(keys[next++], cx);
-        }));
+        await Promise.all(
+          Array.from({ length: Math.min(AT_ONCE, keys.length) }, async () => {
+            while (next < keys.length) await this.check(keys[next++], cx);
+          }),
+        );
       }
       this.refreshing = false;
       cx.notify();
@@ -257,14 +280,22 @@ export class SpaceList {
         return;
       }
       // The repo's own .git folder names it; a worktree's top differs from it.
-      const top = r.stdout.replace(/\n$/, ""), repo = common.stdout.replace(/\n$/, "");
+      const top = r.stdout.replace(/\n$/, ""),
+        repo = common.stdout.replace(/\n$/, "");
       const [branch, counts] = await both(
         exec("git", ["symbolic-ref", "-q", "HEAD"], { cwd, on }),
         exec("git", ["rev-list", "--left-right", "--count", "HEAD...@{upstream}"], { cwd, on }),
       );
       const name = repoName(repo);
       const [ahead, behind] = counts.code === 0 ? counts.stdout.trim().split(/\s+/).map(Number) : [0, 0];
-      const info = { name, branch: branch.code === 0 ? branch.stdout.trim().replace(/^refs\/heads\//, "") : "(detached)", ahead, behind, repo: JSON.stringify([on, repo]), linked: repo !== `${top}/.git` };
+      const info = {
+        name,
+        branch: branch.code === 0 ? branch.stdout.trim().replace(/^refs\/heads\//, "") : "(detached)",
+        ahead,
+        behind,
+        repo: JSON.stringify([on, repo]),
+        linked: repo !== `${top}/.git`,
+      };
       this.git[key] = info;
       if (!on) this.watch(repo, cx);
     } catch {
@@ -302,9 +333,14 @@ export class SpaceList {
     const colors = { ...(shared("space.colors") ?? {}) };
     let changed = false;
     // Absent spaces can be on a machine whose layout has not loaded yet.
-    if (sp.length && this.machinesLoaded && ms.length && ms.every(m => m.layout === "ready")
-      && this.machines.every(m => m.state === "connected" && ms.some(slot => slot.name === m.name))) {
-      const ids = new Set(sp.map(p => p.id));
+    if (
+      sp.length &&
+      this.machinesLoaded &&
+      ms.length &&
+      ms.every((m) => m.layout === "ready") &&
+      this.machines.every((m) => m.state === "connected" && ms.some((slot) => slot.name === m.name))
+    ) {
+      const ids = new Set(sp.map((p) => p.id));
       for (const id of Object.keys(colors)) {
         if (ids.has(id)) continue;
         delete colors[id];

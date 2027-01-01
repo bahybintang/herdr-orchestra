@@ -1,4 +1,5 @@
 """Read-only command policy for investigation agents. Commands run as argv, never through a shell."""
+
 import os
 import re
 from .customers import CUSTOMERS
@@ -7,29 +8,84 @@ HOME = os.path.expanduser("~")
 KUBE_ROOT = os.path.join(HOME, ".kube", "configs")
 
 AWS_SERVICES = {
-    "acm", "amplify", "apigateway", "apigatewayv2", "autoscaling", "cloudfront", "cloudtrail",
-    "cloudwatch", "directconnect", "dms", "docdb", "ec2", "ecs", "efs", "eks", "elasticache", "elb",
-    "elbv2", "health", "kafka", "logs", "rds", "route53", "sns", "sqs", "sts", "wafv2", "workspaces",
+    "acm",
+    "amplify",
+    "apigateway",
+    "apigatewayv2",
+    "autoscaling",
+    "cloudfront",
+    "cloudtrail",
+    "cloudwatch",
+    "directconnect",
+    "dms",
+    "docdb",
+    "ec2",
+    "ecs",
+    "efs",
+    "eks",
+    "elasticache",
+    "elb",
+    "elbv2",
+    "health",
+    "kafka",
+    "logs",
+    "rds",
+    "route53",
+    "sns",
+    "sqs",
+    "sts",
+    "wafv2",
+    "workspaces",
 }
 AWS_OP = re.compile(r"^(describe|list|get|filter|lookup)-[a-z0-9-]+$")
 AWS_EXTRA = {("logs", "start-query"), ("logs", "stop-query")}
 # Read verbs that return credentials, user data or message bodies, or write a local file.
 AWS_DENY = {
-    ("ec2", "get-password-data"), ("ec2", "get-launch-template-data"),
-    ("ec2", "describe-launch-template-versions"), ("ec2", "describe-instance-attribute"),
-    ("apigateway", "get-api-key"), ("apigateway", "get-api-keys"), ("apigateway", "get-export"),
-    ("apigateway", "get-sdk"), ("apigatewayv2", "export-api"), ("cloudfront", "get-function"),
-    ("eks", "get-token"), ("ecs", "describe-task-definition"), ("autoscaling", "describe-launch-configurations"),
+    ("ec2", "get-password-data"),
+    ("ec2", "get-launch-template-data"),
+    ("ec2", "describe-launch-template-versions"),
+    ("ec2", "describe-instance-attribute"),
+    ("apigateway", "get-api-key"),
+    ("apigateway", "get-api-keys"),
+    ("apigateway", "get-export"),
+    ("apigateway", "get-sdk"),
+    ("apigatewayv2", "export-api"),
+    ("cloudfront", "get-function"),
+    ("eks", "get-token"),
+    ("ecs", "describe-task-definition"),
+    ("autoscaling", "describe-launch-configurations"),
 }
 AWS_BAD_FLAGS = ("--endpoint-url", "--cli-input", "--debug", "--no-verify-ssl", "--ca-bundle", "--no-sign-request")
 
 KUBE_VERBS = {"get", "describe", "logs", "top", "events", "version", "api-resources"}
-KUBE_BAD_FLAGS = ("--token", "--as", "--server", "-s", "--user", "--username", "--password", "--insecure",
-                  "--client-", "--certificate-authority", "--tls-server-name", "--proxy-url", "--cluster",
-                  "--watch", "-w", "--follow", "-f", "--filename", "-k", "--kustomize", "--cache-dir", "--profile")
+KUBE_BAD_FLAGS = (
+    "--token",
+    "--as",
+    "--server",
+    "-s",
+    "--user",
+    "--username",
+    "--password",
+    "--insecure",
+    "--client-",
+    "--certificate-authority",
+    "--tls-server-name",
+    "--proxy-url",
+    "--cluster",
+    "--watch",
+    "-w",
+    "--follow",
+    "-f",
+    "--filename",
+    "-k",
+    "--kustomize",
+    "--cache-dir",
+    "--profile",
+)
 KUBE_RAW = re.compile(
     r"^/api/v1/namespaces/[a-z0-9-]+/services/[a-z0-9:.-]+/proxy/"
-    r"(api/v1/(query|query_range|series|labels|label/[A-Za-z_][A-Za-z0-9_]*/values|alerts|rules)(\?.*)?|metrics)$")
+    r"(api/v1/(query|query_range|series|labels|label/[A-Za-z_][A-Za-z0-9_]*/values|alerts|rules)(\?.*)?|metrics)$"
+)
 
 SECRET_PATTERNS = [
     (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.S), "[REDACTED KEY]"),
@@ -39,8 +95,18 @@ SECRET_PATTERNS = [
     (re.compile(r"(?i)\b(bearer|basic|geniekey|apitoken)\s+[A-Za-z0-9._~+/=-]{12,}"), r"\1 [REDACTED]"),
     (re.compile(r"(://[^/\s:@\"']+:)[^@\s\"']+@"), r"\1[REDACTED]@"),
     # {"name": "DB_PASSWORD", "value": "x"} and the YAML form
-    (re.compile(r"(?i)(name\"?:\s*\"?[\w.-]*(?:passw|secret|token|api_?key|credential|private_?key)[\w.-]*\"?,?\s*\"?value\"?:\s*)(\"[^\"]*\"|[^\s,}]+)"), r"\1[REDACTED]"),
-    (re.compile(r"(?i)([\w.-]*(?:passw(?:or)?d|secret|token|api_?key|private_?key)[\w.-]*\"?\s*[:=]\s*)(\"[^\"]{4,}\"|'[^']{4,}'|[^\s,;}&\"']{4,})"), r"\1[REDACTED]"),
+    (
+        re.compile(
+            r"(?i)(name\"?:\s*\"?[\w.-]*(?:passw|secret|token|api_?key|credential|private_?key)[\w.-]*\"?,?\s*\"?value\"?:\s*)(\"[^\"]*\"|[^\s,}]+)"
+        ),
+        r"\1[REDACTED]",
+    ),
+    (
+        re.compile(
+            r"(?i)([\w.-]*(?:passw(?:or)?d|secret|token|api_?key|private_?key)[\w.-]*\"?\s*[:=]\s*)(\"[^\"]{4,}\"|'[^']{4,}'|[^\s,;}&\"']{4,})"
+        ),
+        r"\1[REDACTED]",
+    ),
 ]
 
 
@@ -100,8 +166,10 @@ def _check_aws(argv, cust):
     # The AWS CLI accepts any unambiguous flag prefix, so shortened flags must be refused as well.
     for a in argv[3:]:
         name = a.split("=", 1)[0]
-        if name.startswith("--") and (any(name.startswith(b) for b in AWS_BAD_FLAGS)
-                                      or any(len(name) > 3 and b.startswith(name) for b in AWS_BAD_FLAGS)):
+        if name.startswith("--") and (
+            any(name.startswith(b) for b in AWS_BAD_FLAGS)
+            or any(len(name) > 3 and b.startswith(name) for b in AWS_BAD_FLAGS)
+        ):
             return False, f"flag {name} is not allowed"
         if name.startswith("--prof") and name != "--profile":
             return False, "write --profile in full"
@@ -132,8 +200,13 @@ def _check_kubectl(argv, cust):
         return False, f"kubeconfig must be a file in {root}"
     raws = _flag(argv, "--raw")
     if any(a == "--raw" or a.startswith("--raw=") for a in argv):
-        if argv[1] != "get" or len(raws) != 1 or ".." in raws[0] or "%" in raws[0].split("?")[0] \
-                or not KUBE_RAW.match(raws[0]):
+        if (
+            argv[1] != "get"
+            or len(raws) != 1
+            or ".." in raws[0]
+            or "%" in raws[0].split("?")[0]
+            or not KUBE_RAW.match(raws[0])
+        ):
             return False, "--raw is only for a Prometheus query or /metrics through a service proxy"
         return True, "ok"
     skip = {configs[0], contexts[0]}

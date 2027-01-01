@@ -26,6 +26,17 @@ jobs:
         with: { node-version: 24 }
       - run: for m in crew github-prs jira slack drafts claude-usage; do echo "== $m"; ./test.sh "$m" || bad=1; done; [ -z "$bad" ]
 
+  layout: # of the code: 120 wide, by ruff and prettier
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - run: pipx run ruff==0.15.0 format --check . module
+      - run: npx --yes prettier@3.6.2 --check "**/*.js" "**/*.mjs"
+
   mac-python: # crew's recorder and the modules run with the Mac's own Python, 3.9
     runs-on: macos-latest
     timeout-minutes: 15

@@ -4,6 +4,10 @@ What changed for the people who use Herdr Orchestra. The on-call agent has [its 
 
 Update: `git pull`, then `./module install <name>` for each part you use. Each install prints how to go back.
 
+## 1.6.0, 1 January 2027
+
+- Nothing changes for you: same behaviour. The code is laid out in lines of at most 120, by ruff and prettier, and CI checks it. The two largest files of the window are now six. That each part is the same program as before was checked by comparing the parsed code.
+
 ## 1.5.0, 1 January 2027
 
 - crew does less work for each change: about half at 100 tasks, a third at 3,000. The journal can grow for years without slowing it down, because only its end is read. A task from long ago loads its timeline when you open it.

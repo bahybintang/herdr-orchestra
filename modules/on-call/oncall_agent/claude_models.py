@@ -2,12 +2,25 @@
 The same file stands in crew/bin and in oncall_agent. Change both; a test compares them when both are there.
 Each model, each short name and its standard effort were started once with Claude Code 2.1.358 on 1 January 2027.
 Levels for each model: https://code.claude.com/docs/en/model-config"""
+
 import re
 
-MODELS = ("claude-opus-5-6", "claude-opus-5-5", "claude-sonnet-5-6", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2")
-NEWEST = {"opus": "claude-opus-5-6", "sonnet": "claude-sonnet-5-6", "haiku": "claude-haiku-5-5", "fable": "claude-fable-5-2"}   # a short name always starts the newest one: what that is now
+MODELS = (
+    "claude-opus-5-6",
+    "claude-opus-5-5",
+    "claude-sonnet-5-6",
+    "claude-sonnet-5-5",
+    "claude-haiku-5-5",
+    "claude-fable-5-2",
+)
+NEWEST = {
+    "opus": "claude-opus-5-6",
+    "sonnet": "claude-sonnet-5-6",
+    "haiku": "claude-haiku-5-5",
+    "fable": "claude-fable-5-2",
+}  # a short name always starts the newest one: what that is now
 EFFORTS = (("low", "Low"), ("medium", "Medium"), ("high", "High"), ("xhigh", "Extra high"), ("max", "Maximum"))
-STANDARD = "auto"                               # no --effort: Claude Code takes the model's own level
+STANDARD = "auto"  # no --effort: Claude Code takes the model's own level
 
 
 def parts(model):

@@ -1,6 +1,7 @@
 """What one click of the engineer does with a draft: close or mute an alert in every tool that has it, or create a Jira ticket.
 
 Only the dashboard calls this. The agent never does any of it by itself, and an investigator has no tool for it."""
+
 import json, os, re, subprocess, threading, time
 from . import after
 from .repeats import MAX_HOURS, WRONG_HOURS, chosen
@@ -21,7 +22,11 @@ def hours(o):
 
 
 def waiting(s, n, kind):
-    o = s.one("SELECT o.*,a.tiny,a.customer FROM outbox o JOIN alerts a ON a.id=o.alert WHERE o.n=? AND o.kind=? AND o.status IN('waiting','failed')", n, kind)
+    o = s.one(
+        "SELECT o.*,a.tiny,a.customer FROM outbox o JOIN alerts a ON a.id=o.alert WHERE o.n=? AND o.kind=? AND o.status IN('waiting','failed')",
+        n,
+        kind,
+    )
     return o, None if o else {"error": "this draft is not waiting any more"}
 
 
@@ -61,14 +66,36 @@ def ticket(o, names=("Opsgenie alert",)):
     who = (CUSTOMERS.get(o["customer"]) or {}).get("jira")
     if who and who.lower() not in title.lower():
         title = f"{who} - {title}"
-    return title, f"{body.strip() or title}\n\n" + ", ".join(f"{n} #{t}" for n, t in zip(names, o.get("tinies") or [o["tiny"]]))
+    return title, f"{body.strip() or title}\n\n" + ", ".join(
+        f"{n} #{t}" for n, t in zip(names, o.get("tinies") or [o["tiny"]])
+    )
 
 
 def create(title, text, run=subprocess.run):
     """Returns (key, link). A failure after the start may still have created the ticket, so it says so."""
     try:
-        p = run([need("acli"), "jira", "workitem", "create", "--project", config()["jira_project"], "--type", config().get("jira_type") or "Task",
-                 "--summary", title, "--description", text, "--json"], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL, env=env())
+        p = run(
+            [
+                need("acli"),
+                "jira",
+                "workitem",
+                "create",
+                "--project",
+                config()["jira_project"],
+                "--type",
+                config().get("jira_type") or "Task",
+                "--summary",
+                title,
+                "--description",
+                text,
+                "--json",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            stdin=subprocess.DEVNULL,
+            env=env(),
+        )
     except subprocess.TimeoutExpired:
         raise RuntimeError("Jira did not answer in time, and " + LOOK_FIRST) from None
     key = re.search(r'"key"\s*:\s*"([A-Z][A-Z0-9]+-\d+)"', p.stdout)
@@ -94,13 +121,21 @@ def jira(s, n, start=lambda f: threading.Thread(target=f, daemon=True).start(), 
     def work():
         try:
             cs = copies(s, o["alert"])
-            key, link = make(*ticket({**o, "tinies": [c["tiny"] or o["tiny"] for c in cs]}, ["PagerDuty incident" if c["source"] == "pagerduty" else "Opsgenie alert" for c in cs]))
-            s.x("UPDATE outbox SET status='done',detail=?,links=? WHERE n=?", key, json.dumps([link] if link else []), n)
+            key, link = make(
+                *ticket(
+                    {**o, "tinies": [c["tiny"] or o["tiny"] for c in cs]},
+                    ["PagerDuty incident" if c["source"] == "pagerduty" else "Opsgenie alert" for c in cs],
+                )
+            )
+            s.x(
+                "UPDATE outbox SET status='done',detail=?,links=? WHERE n=?", key, json.dumps([link] if link else []), n
+            )
             s.event(o["alert"], "step", f"you created the Jira ticket {key}" + (f": {link}" if link else ""))
         except Exception as e:
             why = str(e) if isinstance(e, RuntimeError) else type(e).__name__
             s.x("UPDATE outbox SET status='failed',detail=? WHERE n=?", why, n)
             s.event(o["alert"], "step", f"the Jira ticket was not confirmed: {why}")
+
     start(work)
     return {"ok": True}
 

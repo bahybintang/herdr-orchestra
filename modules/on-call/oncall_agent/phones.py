@@ -1,15 +1,23 @@
 """Phones that open the exposed dashboard without a password. Tailscale says which device a connection comes from; the engineer approves the device on the laptop."""
+
 import json, subprocess, threading, time
 from .system import PATH, find
 
-FRESH = 30                                              # seconds that an answer of Tailscale is used again
+FRESH = 30  # seconds that an answer of Tailscale is used again
 SEEN, LOCK = {}, threading.Lock()
 
 
 def ask(*argv):
     """Tailscale's answer, or None. No answer always means: ask for the password."""
     try:
-        r = subprocess.run([find("tailscale") or "tailscale", *argv], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5, env={"PATH": PATH})
+        r = subprocess.run(
+            [find("tailscale") or "tailscale", *argv],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=5,
+            env={"PATH": PATH},
+        )
         d = json.loads(r.stdout) if r.returncode == 0 else None
         return d if isinstance(d, dict) else None
     except (OSError, ValueError, subprocess.TimeoutExpired):
@@ -20,14 +28,31 @@ def mine():
     """The phones and tablets that this laptop's own Tailscale user has signed in, and the router of a home network, which speaks for everybody in that network. No other servers: they serve other people too."""
     d = ask("status", "--json") or {}
     me = (d.get("Self") or {}).get("UserID")
-    return [{"id": p["ID"], "user": me, "name": f"Home network (through {p.get('HostName')})" if p.get("PrimaryRoutes") else p.get("HostName") or "phone"} for p in (d.get("Peer") or {}).values()
-            if me and p.get("ID") and p.get("UserID") == me and (p.get("OS") in ("android", "iOS") or p.get("PrimaryRoutes")) and not p.get("Tags") and not p.get("ShareeNode")]
+    return [
+        {
+            "id": p["ID"],
+            "user": me,
+            "name": f"Home network (through {p.get('HostName')})"
+            if p.get("PrimaryRoutes")
+            else p.get("HostName") or "phone",
+        }
+        for p in (d.get("Peer") or {}).values()
+        if me
+        and p.get("ID")
+        and p.get("UserID") == me
+        and (p.get("OS") in ("android", "iOS") or p.get("PrimaryRoutes"))
+        and not p.get("Tags")
+        and not p.get("ShareeNode")
+    ]
 
 
 def listed(s):
     """What the laptop shows: every phone, and the approved ones even when Tailscale no longer lists them."""
     ok, now = s.get("phones") or [], mine()
-    return [{"id": p["id"], "name": p["name"], "on": any(o["id"] == p["id"] for o in ok)} for p in now + [o for o in ok if o["id"] not in {p["id"] for p in now}]]
+    return [
+        {"id": p["id"], "name": p["name"], "on": any(o["id"] == p["id"] for o in ok)}
+        for p in now + [o for o in ok if o["id"] not in {p["id"] for p in now}]
+    ]
 
 
 def approve(s, i, on):

@@ -2,6 +2,7 @@
 
 One dated line goes into a concept that already exists, and one line into the bundle's log. The team's own sync script then validates the bundle,
 scans for secrets and pushes. If any step fails, the clone goes back to how it was and nothing is shared."""
+
 import os, re, subprocess, threading, time
 from .customers import CUSTOMERS
 from .guidance import KB, LOCK, pull
@@ -12,14 +13,21 @@ HEAD = "## Added from alerts"
 KEYS = ("HOME", "USER", "LANG", "TMPDIR", "SSH_AUTH_SOCK")
 
 
-class Problem(Exception): pass
+class Problem(Exception):
+    pass
 
 
 def run(argv, cwd, timeout=150):
-    env = {**{k: os.environ[k] for k in KEYS if k in os.environ}, "PATH": PATH,
-           "GIT_TERMINAL_PROMPT": "0", "GIT_SSH_COMMAND": "ssh -o BatchMode=yes -o ConnectTimeout=10"}
+    env = {
+        **{k: os.environ[k] for k in KEYS if k in os.environ},
+        "PATH": PATH,
+        "GIT_TERMINAL_PROMPT": "0",
+        "GIT_SSH_COMMAND": "ssh -o BatchMode=yes -o ConnectTimeout=10",
+    }
     try:
-        p = subprocess.run(argv, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
+        p = subprocess.run(
+            argv, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL
+        )
     except subprocess.TimeoutExpired:
         raise Problem("the sync took too long")
     except OSError as e:
@@ -46,7 +54,11 @@ def edit(bundle, text, now):
     if line in t:
         return None
     day, item = time.strftime("%Y-%m-%d", time.gmtime(now)), f"* {time.strftime('%Y-%m-%d', time.gmtime(now))}: {line}"
-    t = re.sub(rf"^{HEAD}\n+", lambda m: f"{HEAD}\n\n{item}\n", t, count=1, flags=re.M) if re.search(rf"^{HEAD}$", t, re.M) else t.rstrip("\n") + f"\n\n{HEAD}\n\n{item}\n"
+    t = (
+        re.sub(rf"^{HEAD}\n+", lambda m: f"{HEAD}\n\n{item}\n", t, count=1, flags=re.M)
+        if re.search(rf"^{HEAD}$", t, re.M)
+        else t.rstrip("\n") + f"\n\n{HEAD}\n\n{item}\n"
+    )
     with open(p, "w") as f:
         f.write(t)
     old = ""
@@ -56,7 +68,7 @@ def edit(bundle, text, now):
     entry = f"* **Update** [{time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(now))}]: Updated concept `{concept}.md` ({line[:110].rstrip()}{'...' if len(line) > 110 else ''})."
     m = re.search(r"^## .*$", old, re.M)
     if m and m[0] == f"## {day}":
-        new = old[:m.end()] + "\n" + entry + old[m.end():]
+        new = old[: m.end()] + "\n" + entry + old[m.end() :]
     else:
         at = m.start() if m else len(old)
         new = old[:at] + f"## {day}\n{entry}\n\n" + old[at:]
@@ -77,8 +89,21 @@ def add(name, text, tiny, now=None, apply=True, kb=KB, run=run):
             concept = edit(os.path.join(kb, rel), text, now or time.time())
             if concept is None:
                 return split(text)[0]
-            code, out, err = run(["/bin/bash", os.path.join(kb, "scripts", "customer-knowledge-sync.sh"), "--repo", kb, "--customer", name, "--no-log-file",
-                                  "--message", f"finding from alert #{tiny} in {concept}"] + (["--apply"] if apply else []), kb)
+            code, out, err = run(
+                [
+                    "/bin/bash",
+                    os.path.join(kb, "scripts", "customer-knowledge-sync.sh"),
+                    "--repo",
+                    kb,
+                    "--customer",
+                    name,
+                    "--no-log-file",
+                    "--message",
+                    f"finding from alert #{tiny} in {concept}",
+                ]
+                + (["--apply"] if apply else []),
+                kb,
+            )
             if code:
                 bad = [x.split("] ", 2)[-1] for x in (out + err).splitlines() if "[ERROR]" in x]
                 raise Problem(redact("; ".join(bad[:3]) or "the sync script failed")[:300])
@@ -87,7 +112,7 @@ def add(name, text, tiny, now=None, apply=True, kb=KB, run=run):
                 if split(text)[1] not in run(["git", "show", f"origin/main:{rel}/{concept}.md"], kb)[1]:
                     raise Problem("the push was not confirmed. Look at the team repo before you try again")
             return concept
-        finally:                                       # after a push the clone is already at the new state, so this changes nothing then
+        finally:  # after a push the clone is already at the new state, so this changes nothing then
             run(["git", "checkout", "-q", "--", rel], kb)
 
 
@@ -108,12 +133,19 @@ def accept(s, n, start=lambda f: threading.Thread(target=f, daemon=True).start()
         except Exception as e:
             st, why = "failed", str(e) if isinstance(e, Problem) else type(e).__name__
         s.x("UPDATE outbox SET status=?,detail=? WHERE n=?", st, why, n)
-        s.event(o["alert"], "step", f"added to the team knowledge: {why}" if st == "saved" else f"not added to the team knowledge: {why}")
+        s.event(
+            o["alert"],
+            "step",
+            f"added to the team knowledge: {why}" if st == "saved" else f"not added to the team knowledge: {why}",
+        )
+
     start(work)
     return {"ok": True}
 
 
 def resume(s):
     """After a restart. A second try is safe: a line that is already in the page is not added twice."""
-    s.x("UPDATE outbox SET status='failed',detail='interrupted. Look in Jira before you try again: the ticket may exist' WHERE status='saving' AND kind='jira'")
+    s.x(
+        "UPDATE outbox SET status='failed',detail='interrupted. Look in Jira before you try again: the ticket may exist' WHERE status='saving' AND kind='jira'"
+    )
     s.x("UPDATE outbox SET status='failed',detail='interrupted, try again' WHERE status='saving'")

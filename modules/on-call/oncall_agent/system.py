@@ -1,15 +1,27 @@
 """This computer: where the agent keeps its files, where programs are found, and what exists only on a Mac."""
+
 import fcntl, os, shutil, subprocess, sys
 
 MAC = sys.platform == "darwin"
 ROOT = os.path.abspath(os.path.expanduser(os.environ.get("ONCALL_HOME") or "~/.oncall-agent"))
-# Fixed: the caller's PATH never decides which program runs. The last folder is where the claude installer and small team tools go.
+# Fixed: the caller's PATH never decides which program runs. The last folder is where the claude installer and small
+# team tools go.
 PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:" + os.path.expanduser("~/.local/bin")
-SETTINGS = ("ONCALL_HOME", "ONCALL_CONFIG", "ONCALL_CUSTOMERS", "ONCALL_SECRETS_DIR")       # file locations only, never a secret
+SETTINGS = (
+    "ONCALL_HOME",
+    "ONCALL_CONFIG",
+    "ONCALL_CUSTOMERS",
+    "ONCALL_SECRETS_DIR",
+)  # file locations only, never a secret
 
 # What the agent does without when a program is missing. The rest of it goes on.
-OPTIONAL = (("terminal-notifier", "Mac notifications"), ("caffeinate", "keeping the computer awake"), ("aws-vpn-client", "VPN switching"),
-            ("tailscale", "phone access over Tailscale"), ("slackcli", "posting to Slack"))
+OPTIONAL = (
+    ("terminal-notifier", "Mac notifications"),
+    ("caffeinate", "keeping the computer awake"),
+    ("aws-vpn-client", "VPN switching"),
+    ("tailscale", "phone access over Tailscale"),
+    ("slackcli", "posting to Slack"),
+)
 
 
 def find(name):
@@ -19,7 +31,7 @@ def find(name):
 def need(name):
     p = find(name)
     if not p:
-        raise FileNotFoundError(f"{name} is not installed here")        # an OSError, which every caller handles
+        raise FileNotFoundError(f"{name} is not installed here")  # an OSError, which every caller handles
     return p
 
 

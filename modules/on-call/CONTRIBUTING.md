@@ -15,7 +15,8 @@ All paths here start at this folder, `modules/on-call`. The CI file is `.github/
 3. If you changed `ui/`, run `make ui` and commit `oncall_agent/static` with it. CI fails when they differ.
 4. After a merge conflict in `oncall_agent/static`, do not edit those files by hand. Run `make ui`.
 5. Look at the page: `make demo MODE=alarm`.
-6. Update the docs and [CHANGELOG.md](CHANGELOG.md) in the same change.
+6. Lay the code out with the two commands in [crew/AGENTS.md](../../crew/AGENTS.md#the-layout-of-the-code). CI checks it.
+7. Update the docs and [CHANGELOG.md](CHANGELOG.md) in the same change.
 
 `tests/__init__.py` points the agent at an empty folder first, so a test cannot see your real settings.
 
