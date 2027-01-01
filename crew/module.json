@@ -1,0 +1,22 @@
+{
+ "title": "Orchestrator, workers, Inbox, sidebar, details and History",
+ "files": {
+  "bin/crew": "{crew}/bin/crew",
+  "bin/claude_models.py": "{crew}/bin/claude_models.py",
+  "CLAUDE.md": "{crew}/CLAUDE.md"
+ },
+ "once": {
+  "config.example.json": "{crew}/config.json",
+  ".claude/settings.json": "{crew}/.claude/settings.json"
+ },
+ "folders": ["{crew}/journal", "{crew}/logs", "{crew}/view"],
+ "links": { "{home}/.local/bin/crew": "{crew}/bin/crew" },
+ "services": { "me.crew.recorder": "me.crew.recorder.plist" },
+ "leave_layout": true,
+ "renamed": {
+  "layouts": { "command": "herdr-orchestra" },
+  "themes": { "command-dark": "herdr-orchestra", "command-light": "herdr-orchestra-light" },
+  "mods": { "crew": "orchestra", "crew-side": "orchestra-side", "crew-machine-add": "orchestra-machine-add", "crew-tasks": "orchestra-tasks" }
+ },
+ "after": "In Herdr, choose the layout \"Herdr Orchestra\": Settings, Look."
+}

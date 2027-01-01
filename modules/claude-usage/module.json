@@ -1,0 +1,8 @@
+{
+ "title": "Claude usage: limits and estimated costs",
+ "renamed": {
+  "mods": {
+   "claude-usage": "orchestra-usage"
+  }
+ }
+}

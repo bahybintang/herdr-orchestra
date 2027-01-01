@@ -1,0 +1,9 @@
+# Metadata only: there is nothing to build and nothing to install from PyPI. Run it with `python3 -m oncall_agent`.
+[project]
+name = "oncall-agent"
+version = "1.10.0"
+description = "An always-on on-call agent for one engineer: it acknowledges Opsgenie alerts, investigates them read-only, and pages only when needed."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+classifiers = ["Private :: Do Not Upload"]

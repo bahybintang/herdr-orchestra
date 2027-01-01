@@ -1,0 +1,64 @@
+{
+ "place": "none",
+ "title": "On-call",
+ "overlay": {
+  "kind": "dialog",
+  "width": 0.88,
+  "height": 0.9
+ },
+ "palette": [
+  {
+   "group": "On-call",
+   "title": "Open On-call",
+   "command": "mod.open",
+   "args": {
+    "name": "orchestra-oncall"
+   },
+   "words": "alerts duty connections vpn aws pager"
+  }
+ ],
+ "crew": {
+  "pages": [
+   {
+    "id": "oncall",
+    "title": "On-call",
+    "icon": "siren",
+    "order": 20,
+    "words": "alerts duty connections vpn aws",
+    "tone": "blocked",
+    "mark": "mods/orchestra-oncall/mark.svg",
+    "own": true,
+    "feed": {
+     "file": "~/.oncall-agent/data/feed.json",
+     "port": "~/.oncall-agent/data/port",
+     "path": "/api/feed"
+    },
+    "act": [
+     "~/.local/bin/oncall",
+     "act"
+    ],
+    "settings": {
+     "read": [
+      "~/.local/bin/oncall",
+      "form"
+     ],
+     "save": [
+      "~/.local/bin/oncall",
+      "act",
+      "-",
+      "settings"
+     ]
+    },
+    "points": [
+     "~/.local/bin/oncall",
+     "power",
+     "done"
+    ],
+    "status": [
+     "~/.local/bin/oncall",
+     "status"
+    ]
+   }
+  ]
+ }
+}

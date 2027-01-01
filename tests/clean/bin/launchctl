@@ -1,0 +1,30 @@
+#!/usr/bin/env python3
+"""A stand-in for launchd in a test home: it runs the jobs of that home and never reaches the real one. Jobs are in $HOME/.jobs/<label>.pid."""
+import os, plistlib, signal, subprocess, sys
+D = os.path.expanduser("~/.jobs"); os.makedirs(D, exist_ok=True); a = sys.argv[1:]; do = a[0] if a else ""
+if os.path.realpath(os.path.expanduser("~")).startswith("/Users/"): sys.exit("launchctl stand-in: this is no test home.")
+def pid(label):
+    try: n = int(open(f"{D}/{label}.pid").read()); os.kill(n, 0); return n
+    except (OSError, ValueError): return None
+def start(plist):
+    d = plistlib.load(open(plist, "rb")); label = d["Label"]
+    if pid(label): sys.exit(5)
+    if "StartInterval" in d: open(f"{D}/{label}.pid", "w").write(str(os.getppid())); return  # a job for each minute: not run here
+    out = open(d.get("StandardOutPath", "/dev/null"), "a"); p = subprocess.Popen(d["ProgramArguments"], env={**os.environ, **d.get("EnvironmentVariables", {}), "PATH": os.environ["PATH"]}, stdout=out, stderr=out, stdin=subprocess.DEVNULL, start_new_session=True)
+    open(f"{D}/{label}.pid", "w").write(str(p.pid)); open(f"{D}/{label}.plist", "w").write(plist)
+label = a[-1].rsplit("/", 1)[-1] if a else ""
+if do == "bootstrap": start(a[-1])
+elif do == "bootout":
+    n = pid(label)
+    if not n: sys.exit(3)
+    if os.path.exists(f"{D}/{label}.plist"): os.kill(n, signal.SIGTERM); os.remove(f"{D}/{label}.plist")
+    os.remove(f"{D}/{label}.pid")
+elif do == "kickstart":
+    n = pid(label); plist = open(f"{D}/{label}.plist").read()
+    if n: os.kill(n, signal.SIGTERM)
+    os.remove(f"{D}/{label}.pid"); start(plist)
+elif do == "print":
+    if not pid(label): sys.exit(113)
+    print("state = running")
+elif do == "list": print("\n".join(f"{pid(f[:-4]) or '-'}\t0\t{f[:-4]}" for f in os.listdir(D) if f.endswith(".pid")))
+else: sys.exit(f"launchctl stand-in: {do} is not here.")

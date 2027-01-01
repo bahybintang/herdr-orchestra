@@ -1,0 +1,6 @@
+{
+  "permissions": {
+    "allow": ["Bash(crew:*)"],
+    "deny": ["Edit", "Write", "NotebookEdit"]
+  }
+}

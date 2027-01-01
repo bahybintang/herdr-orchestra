@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- `make install` fills in the two placeholders and writes this to ~/Library/LaunchAgents, `make on-demand` to ~/.oncall-agent/launchd. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>me.oncall-agent</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>@PYTHON@</string>
+    <string>-m</string>
+    <string>oncall_agent</string>
+  </array>
+  <key>WorkingDirectory</key><string>@HOME_DIR@/app</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+    <key>LANG</key><string>en_US.UTF-8</string>
+    <key>ONCALL_LEAVE_ON_STOP</key><string>1</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <!-- Time to hand everything back to Opsgenie at a logout or shutdown. -->
+  <key>ExitTimeOut</key><integer>60</integer>
+  <key>ThrottleInterval</key><integer>10</integer>
+  <key>ProcessType</key><string>Interactive</string>
+  <key>StandardOutPath</key><string>@HOME_DIR@/data/service.log</string>
+  <key>StandardErrorPath</key><string>@HOME_DIR@/data/service.log</string>
+</dict>
+</plist>

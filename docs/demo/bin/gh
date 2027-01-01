@@ -1,0 +1,61 @@
+#!/usr/bin/python3 -I
+"""Answers like `gh`, with invented pull requests, for the pictures and for a try-out. It never reaches GitHub."""
+import datetime as dt, json, sys
+a = sys.argv[1:]; has = lambda *w: all(x in a for x in w); out = lambda d: (print(d if isinstance(d, str) else json.dumps(d)), sys.exit(0))
+def at(hours): return (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
+PRS = [  # number, repository, title, who, opened and changed (hours ago), draft, mine
+ (212, "northwind/checkout", "Retry card payments when the bank times out", "priya-n", 5, 0.4, False, False),
+ (87, "northwind/platform", "Move the image cache to the new cluster", "tomasz-k", 28, 3, False, False),
+ (1043, "lumen/website", "Show delivery dates on the product page", "ines-v", 50, 7, False, False),
+ (34, "lumen/mobile", "Dark mode for the order history", "ines-v", 74, 26, True, False),
+ (199, "northwind/checkout", "Remove the old coupon service", "marek-d", 1100, 400, False, False),
+ (215, "northwind/checkout", "Alert when payments drop below normal", "sam-rivera", 9, 1, False, True),
+ (91, "northwind/platform", "Backups: keep 35 days instead of 7", "sam-rivera", 30, 12, False, True)]
+BODY = """Some banks answer after 30 seconds. We gave up after 10, so the shopper saw an error while the payment went through.
+
+- **Retry** up to 3 times, with the same payment id, so nobody pays twice
+- **Show** "Still working on it" after 5 seconds
+- **Log** every retry, with the bank's answer
+
+Tested with the bank's own sandbox: 200 payments, 31 of them slow, none failed."""
+TALK = [("tomasz-k", 4, "Nice. What happens when the shopper closes the page during a retry?"), ("priya-n", 3.5, "The retry runs on the server, so it goes on. The order page then shows **Paid**."), ("marek-d", 1, "Can we make the number of retries a setting? Other countries have slower banks.")]
+DIFF = """diff --git a/src/payments/charge.ts b/src/payments/charge.ts
+--- a/src/payments/charge.ts
++++ b/src/payments/charge.ts
+@@ -18,9 +18,16 @@ export async function charge(order: Order) {
+   const payment = await payments.create(order);
+-  const answer = await bank.send(payment, { timeout: 10_000 });
+-  if (!answer.ok) throw new PaymentFailed(answer);
++  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
++    const answer = await bank.send(payment, { timeout: 30_000, id: payment.id });
++    if (answer.ok) return receipt(payment, answer);
++    log.info("bank answered late", { attempt, code: answer.code });
++    if (!answer.canRetry) throw new PaymentFailed(answer);
++  }
+-  return receipt(payment, answer);
++  throw new PaymentFailed("no answer");
+ }
+diff --git a/src/payments/charge.test.ts b/src/payments/charge.test.ts
+--- a/src/payments/charge.test.ts
++++ b/src/payments/charge.test.ts
+@@ -40,3 +40,9 @@ describe("charge", () => {
+   });
++
++  it("never charges twice", async () => {
++    bank.slow(2);
++    await charge(order);
++    expect(bank.charges).toHaveLength(1);
++  });
+ });
+"""
+def url(p): return f"https://github.com/{p[1]}/pull/{p[0]}"
+if has("auth", "status"): out("  Logged in to github.com account sam-rivera (keyring)")
+if has("auth", "token"): out("demo")
+if has("search", "prs"): out([{"number": p[0], "title": p[2], "url": url(p), "repository": {"nameWithOwner": p[1]}, "author": {"login": p[3]}, "createdAt": at(p[4]), "updatedAt": at(p[5]), "isDraft": p[6]} for p in PRS if p[7] == ("--author=@me" in a)])
+if has("pr", "diff"): out(DIFF)
+if has("pr", "view"):
+    p = next((p for p in PRS if url(p) == a[2]), PRS[0])
+    out({"number": p[0], "body": BODY, "additions": 16, "deletions": 4, "changedFiles": 2, "reviewDecision": "REVIEW_REQUIRED", "statusCheckRollup": [{"name": n, "conclusion": "SUCCESS"} for n in ("build", "test", "lint", "types")], "baseRefName": "main", "state": "OPEN", "isDraft": p[6], "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "headRefOid": "5f2c" * 10, "author": {"login": p[3]},
+         "comments": [{"author": {"login": w}, "createdAt": at(h), "body": b} for w, h, b in TALK], "reviews": [], "reviewRequests": [], "autoMergeRequest": None})
+if a[:1] == ["api"]: out([] if "comments" in a[-1] else {"permissions": {"push": True}, "allow_squash_merge": True, "allow_merge_commit": True, "allow_rebase_merge": False, "allow_auto_merge": False})
+print("The demo does not do that.", file=sys.stderr); sys.exit(1)

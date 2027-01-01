@@ -1,0 +1,7 @@
+(version 1)
+(allow default)
+; A setup that is being tried may write only in its own test home and in temporary folders, and may not see the real Herdr, crew or agent.
+(deny file-write* (subpath (param "REAL")) (subpath "/opt/homebrew") (subpath "/Applications") (subpath "/Library"))
+(allow file-write* (subpath (string-append (param "REAL") "/Library/Keychains")))
+(deny file-read* (subpath (string-append (param "REAL") "/.crew/state.json")) (subpath (string-append (param "REAL") "/.oncall-agent")) (subpath (string-append (param "REAL") "/.claude")) (subpath (string-append (param "REAL") "/.config")) (subpath (string-append (param "REAL") "/.local/share/herdr-modules")))
+(deny process-exec (literal "/bin/launchctl"))

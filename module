@@ -1,0 +1,409 @@
+#!/usr/bin/env python3
+"""Installs the modules of this repo in Herdr, and turns them on or off.
+
+  ./module list [--json]     what there is, and what is on
+  ./module install <name>    install or update one. What it replaces is kept, with an undo script
+  ./module off <name>        take it out of Herdr. Its settings and data stay
+  ./module on <name>         bring it back
+  ./module remove <name>     off, and forget its program files (a copy is kept). Its settings and data stay
+  ./module pull <name>       copy what was changed in the installed files back into this repo
+  ./module build [--check]   copy the shared parts of kit/ into each module, or only check that they are equal
+
+The Herdr part of a module has the form of Herdr's own home: mods/, and if it needs them layouts/, themes/ and keys.json. What Herdr does not load is named in module.json.
+crew is the layout at the top of this repo, and its program is in crew/. The others are in modules/<name>/. An install of on-call --page takes only its page in Herdr and leaves the agent as it is."""
+import datetime as dt, hashlib, json, os, pwd, shlex, shutil, subprocess, sys, time
+
+REPO = os.path.dirname(os.path.realpath(__file__)); HOME = os.path.expanduser("~")
+APP = os.environ.get("HERDR_APP_HOME") or f"{HOME}/.config/herdr-app"
+STORE = f"{HOME}/.local/share/herdr-modules"
+PROGRAM = f"{STORE}/program"  # a copy of this file with what on, off and remove need, so that they also work when the repo is gone, and from crew's Settings
+WHERE = {"app": APP, "home": HOME, "crew": os.environ.get("CREW_HOME") or f"{HOME}/.crew"}
+MADE = ("gpui-kit.d.ts", "jsconfig.json", ".DS_Store", "__pycache__")  # Herdr or the Mac makes these
+# A test with a home of its own must never reach the user's login items or window: both answer by user, not by folder.
+REAL = os.path.realpath(HOME) == os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir) and not os.environ.get("HERDR_APP_HOME") or shutil.which("launchctl") not in ("/bin/launchctl", None)  # a stand-in on the PATH: a test that wants the jobs too (tests/clean)
+
+
+def die(msg, code=1): print(msg, file=sys.stderr); sys.exit(code)
+
+def load(path, default=None):
+    try:
+        with open(path, encoding="utf-8") as f: return json.load(f)
+    except FileNotFoundError: return default
+    except ValueError as e: die(f"{path} is not valid JSON ({e}). Nothing was changed.")
+
+def save(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True); tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "w", encoding="utf-8") as f: json.dump(data, f, indent=1, ensure_ascii=False); f.write("\n")
+    if os.path.exists(path): shutil.copymode(path, tmp)
+    os.replace(tmp, path)
+
+def files_in(folder):
+    out = []
+    for d, dirs, names in os.walk(folder):
+        dirs[:] = [x for x in dirs if x not in MADE]; out += [os.path.relpath(os.path.join(d, n), folder) for n in names if n not in MADE]
+    return sorted(out)
+
+def digest(path):
+    with open(path, "rb") as f: return hashlib.sha256(f.read()).hexdigest()
+
+def copy(src, dst): os.makedirs(os.path.dirname(dst), exist_ok=True); shutil.copy2(src, dst + ".new"); os.replace(dst + ".new", dst)
+
+def is_layout(p): return "/layouts/" in p and p.endswith(".json")  # its picture is there too
+
+def for_terminal(n): c = n.get("content") or {}; return "terminal" in c or (c.get("props") or {}).get("role") == "start"  # a block that holds a terminal, or what stands there until the first one runs
+def is_page(n): return str(n.get("id")).startswith("page-")
+
+def launchd(*args): return subprocess.run(["launchctl", *args], capture_output=True, text=True)
+
+
+# ---- the shared parts. A mod cannot read another mod's files, so each has its own copy.
+def build(check=False):
+    odd = []
+    for to, what in load(f"{REPO}/kit/copies.json").items():
+        for name in what:
+            for f in ([f"{name}/{x}" for x in files_in(f"{REPO}/kit/{name}")] if os.path.isdir(f"{REPO}/kit/{name}") else [name]):
+                src, dst = f"{REPO}/kit/{f}", f"{REPO}/{to}/{f}"
+                if os.path.exists(dst) and digest(src) == digest(dst): continue
+                odd.append(f"{to}/{f}")
+                if not check: copy(src, dst)
+            if os.path.isdir(f"{REPO}/kit/{name}"):
+                for f in set(files_in(f"{REPO}/{to}/{name}")) - set(files_in(f"{REPO}/kit/{name}")):
+                    odd.append(f"{to}/{name}/{f}")
+                    if not check: os.remove(f"{REPO}/{to}/{name}/{f}")
+    if check and odd: die("Not the same as in kit/. Change kit/, then run ./module build:\n  " + "\n  ".join(odd))
+    print("Equal to kit/." if check else f"{len(odd)} files copied from kit/.")
+
+
+class Module:
+    def __init__(self, name):
+        self.name, self.dir, self.store = name, f"{REPO}/{name}" if name == "crew" and os.path.isdir(f"{REPO}/crew") else f"{REPO}/modules/{name}", f"{STORE}/{name}"
+        self.herdr = REPO if self.dir == f"{REPO}/crew" else self.dir  # where its mods/, layouts/, themes/ and keys.json are
+        if "/" in name or name.startswith(".") or not os.path.isdir(self.dir): die(f"No such module: {name}. ./module list shows them.", 2)
+        self.about = load(f"{self.dir}/module.json", {}); self.record = load(f"{self.store}/record.json", {}) or {}
+        self.own = os.path.exists(f"{self.dir}/install.sh")  # it also has a part outside Herdr, with an install of its own
+        self.mods = sorted(x for x in os.listdir(f"{self.herdr}/mods") if x not in MADE) if os.path.isdir(f"{self.herdr}/mods") else []
+        self.place = lambda p: p.format(**WHERE)
+
+    # Every file that belongs to it: { where it goes: where it is here }
+    def files(self):
+        out = {f"{APP}/mods/{m}/{f}": f"{self.herdr}/mods/{m}/{f}" for m in self.mods for f in files_in(f"{self.herdr}/mods/{m}")}
+        out.update({f"{APP}/{d}/{f}": f"{self.herdr}/{d}/{f}" for d in ("themes", "layouts") for f in files_in(f"{self.herdr}/{d}")})
+        return {**out, **{self.place(to): f"{self.dir}/{src}" for src, to in self.about.get("files", {}).items()}}
+
+    def is_on(self): return bool(self.mods) and (all(os.path.isdir(f"{APP}/mods/{m}") for m in self.mods) or any(os.path.exists(p) for p in self.record.get("files", {}) if p.startswith(f"{APP}/mods/")))  # the last: an older version, whose mods had other names
+    def write(self, **new): self.record.update(new); save(f"{self.store}/record.json", self.record)
+
+    # A layout that has a terminal in it keeps that terminal: the running program put it there.
+    def with_terminals(self, src, dst):
+        new, live = load(src), load(dst, {})
+        def walk(n):
+            yield n
+            for c in n.get("children", []): yield from walk(c)
+        extra = {n["id"]: [c for c in n.get("children", []) if is_page(c)] for n in walk(live) if n.get("type") == "stack"}  # the pages of other modules, put there by crew
+        seen = {n["id"]: n["active"] for n in walk(live) if n.get("type") == "stack" and n.get("active")}  # what is open there stays open
+        for n in walk(new):
+            if n.get("id") in seen: n["active"] = seen[n["id"]]
+        for n in walk(new):
+            if n.get("id") in extra: n["children"] += [c for c in extra[n["id"]] if c["id"] not in [x.get("id") for x in n["children"]]]
+        had = {n.get("id"): n["content"] for n in walk(live) if for_terminal(n)}
+        for n in walk(new):
+            if for_terminal(n) and n.get("id") in had: n["content"] = had[n["id"]]
+        return new
+
+    def without_pages(self, n):
+        if "children" in n: n["children"] = [self.without_pages(c) for c in n["children"] if not is_page(c)]
+        return n
+
+    def same(self, src, dst):
+        if not os.path.exists(dst): return False
+        return self.with_terminals(src, dst) == load(dst) if is_layout(dst) else digest(src) == digest(dst)
+
+    # Files that somebody changed after the last install. The terminals in a layout do not count.
+    def touched(self):
+        marks, out = self.record.get("files", {}), []
+        for p, was in marks.items():
+            if os.path.exists(p) and self.mark(p) != was: out.append(p)
+        return out
+    def mark(self, p):
+        if not is_layout(p): return digest(p)
+        def bare(n): return {k: ("terminal" if k == "content" and for_terminal(n) else [bare(c) for c in v if not is_page(c)] if k == "children" else v) for k, v in n.items() if k != "active"}
+        return hashlib.sha256(json.dumps(bare(load(p)), sort_keys=True).encode()).hexdigest()
+
+    # ---- the shortcuts. One that the user gave another meaning stays theirs.
+    def merge_keys(self, keys, had, mine):
+        out, kept = json.loads(json.dumps(had)), []
+        for part, ks in keys.items():
+            for k, v in ks.items():
+                now = out.setdefault(part, {}).get(k)
+                if now in (None, v) or now == mine.get(part, {}).get(k): out[part][k] = v
+                else: kept.append(f"{k} ({now})")
+        return out, kept
+    def drop_keys(self):
+        path = f"{APP}/keys.json"; had = load(path, {}); mine = self.record.get("keys", {})
+        for part, ks in mine.items():
+            for k, v in ks.items():
+                if had.get(part, {}).get(k) == v: del had[part][k]
+            if part in had and not had[part]: del had[part]
+        if mine: save(path, had)
+
+    # ---- its place in the layouts: { layout: [[id of the parent, position, block]] }
+    def take_blocks(self):
+        taken = {}; own = self.record.get("files", {})
+        folder = f"{APP}/layouts"
+        for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+            path = f"{folder}/{name}"
+            if not name.endswith(".json") or path in own: continue
+            d = load(path); out = []
+            def walk(n):
+                keep = []
+                for i, c in enumerate(n.get("children", [])):
+                    if (c.get("content") or {}).get("mod") in self.mods: out.append([n.get("id"), i, c])
+                    else: walk(c); keep.append(c)
+                if "children" in n:
+                    n["children"] = keep
+                    if n.get("active") and n["active"] not in [c.get("id") for c in keep] and keep: n["active"] = keep[0].get("id")
+            walk(d)
+            if out: taken[name] = out; save(path, d)
+        return taken
+    def put_blocks(self, taken):
+        for name, blocks in (taken or {}).items():
+            path = f"{APP}/layouts/{name}"; d = load(path)
+            if not d: continue
+            def walk(n):
+                yield n
+                for c in n.get("children", []): yield from walk(c)
+            for parent, i, block in blocks:
+                if any(n.get("id") == block.get("id") for n in walk(d)): continue  # it is there again
+                home = next((n for n in walk(d) if n.get("id") == parent and "children" in n), None)
+                if home: home["children"].insert(i, block)
+            save(path, d)
+
+    # ---- a layout, theme or mod that has another name now (`renamed` in module.json). What the user set for the old name moves along.
+    def shown(self):
+        mine = [*self.record.get("files", {}), *self.files()]
+        return (load(f"{APP}/shared.json", {}) or {}).get("layout") or "main", {os.path.basename(p)[:-5] for p in mine if is_layout(p)}
+    def old_names(self):
+        """{ kind: { old: new } }, only of what an earlier install put here."""
+        mine = self.record.get("files", {}); at = {"layouts": "layouts/{}.json", "themes": "themes/{}.json", "mods": "mods/{}/main.js"}
+        out = {k: {a: b for a, b in self.about.get("renamed", {}).get(k, {}).items() if f"{APP}/{at[k].format(a)}" in mine or k == "mods" and mine and os.path.isdir(f"{APP}/mods/{a}") and load(f"{APP}/mods/{a}/mod.json", {}).keys() == {"place", "palette"}} for k in at}  # the last: the folder that the recorder made
+        out["layouts"] = {a: b for a, b in out["layouts"].items() if os.path.exists(f"{APP}/layouts/{a}.json") and not os.path.exists(f"{APP}/layouts/{b}.json")}
+        return out
+    def new_keys(self, keys, old):
+        """Shortcuts for the new names, also those that the user added."""
+        mods, out = old["mods"], {}
+        def name(v):
+            if isinstance(v, dict): return {k: mods.get(x, x) if k in ("name", "mod") and isinstance(x, str) else name(x) for k, x in v.items()}
+            if not isinstance(v, str) or "." not in v: return v
+            a, b = v.split(".", 1); return f"{mods.get(a, a)}.{b}"
+        for part, ks in keys.items():
+            kind, _, a = part.partition(":"); to = {"layout": old["layouts"], "mod": mods}.get(kind, {}).get(a); at = f"{kind}:{to}" if to else part
+            out[at] = {**{k: name(v) for k, v in ks.items()}, **out.get(at, {})} if isinstance(ks, dict) else ks
+        return out
+    def new_layout(self, d, old):
+        """The same layout with the mods and themes of today."""
+        def walk(n):
+            if isinstance(n, list): return [walk(x) for x in n]
+            if not isinstance(n, dict): return n
+            n = {k: walk(v) for k, v in n.items()}; t = n.get("theme")
+            if n.get("mod") in old["mods"]: n["mod"] = old["mods"][n["mod"]]
+            if t: n["theme"] = {k: old["themes"].get(v, v) for k, v in t.items()} if isinstance(t, dict) else old["themes"].get(t, t)
+            return n
+        return walk(d)
+    def other_layouts(self, old):
+        """{ file: what it must say }: layouts of the user that have one of the old mods or themes."""
+        out = {}
+        for f in sorted(os.listdir(f"{APP}/layouts")) if os.path.isdir(f"{APP}/layouts") else []:
+            p = f"{APP}/layouts/{f}"
+            if f.endswith(".json") and f[:-5] not in old["layouts"] and p not in self.files() and (d := load(p)) != (to := self.new_layout(d, old)): out[p] = to
+        return out
+    def take_along(self, old, shown):
+        """Before the new files are there: the old layout under its new name, with the sizes, choices and page it has now."""
+        for a, b in old["mods"].items():  # what each mod remembers
+            kept = {}; [kept.update(load(p, {})) for p in [f"{APP}/data/{a}/{f}" for f in (sorted(os.listdir(f"{APP}/data/{a}")) if os.path.isdir(f"{APP}/data/{a}") else []) if f.endswith(".json")]]
+            if kept and not os.path.exists(f"{APP}/data/{b}"): save(f"{APP}/data/{b}/moved.json", kept)  # Herdr names those files after the mod, so a copy is not read. The mod takes this over (orchestra-side/tree.js)
+        for a, b in old["layouts"].items():
+            if REAL and not self.herdr_do("layout.clone", name=a, **{"as": b}):  # Herdr's own way: it copies what it keeps about a layout, and shows the copy
+                time.sleep(1)
+                if shown not in old["layouts"]: self.herdr_do("layout.switch", name=shown)
+                continue
+            for p in ("layouts/.state/{}.json", "layouts/{}.json"):  # Herdr is closed
+                if os.path.exists(f"{APP}/{p.format(a)}"): save(f"{APP}/{p.format(b)}", self.new_layout(load(f"{APP}/{p.format(a)}"), old))
+            d = load(f"{APP}/settings.json", {})
+            if a in d.get("layouts", {}): d["layouts"][b] = d["layouts"][a]; save(f"{APP}/settings.json", d)
+            d = load(f"{APP}/shared.json", {})
+            if d.get("layout") == a: d["layout"] = b; save(f"{APP}/shared.json", d)
+    def herdr_do(self, what, **args): return subprocess.run(["herdr-app", "do", what, json.dumps(args)], capture_output=True).returncode
+    def leave_old(self, old, seen):
+        """After the new files are there: a theme that was picked by hand, and what is not needed any more."""
+        for a, b in old["layouts"].items():
+            st = f"{APP}/layouts/.state/{{}}.json"; picked = [x for x in old["themes"] if f'"{x}"' in json.dumps({k: v for k, v in (load(st.format(a)) or {}).items() if k != "file"})]
+            for x in picked:
+                if REAL and seen in old["layouts"]: self.herdr_do("app.theme", name=old["themes"][x])
+            for p in (st.format(a), f"{APP}/layouts/{a}.json"):
+                if os.path.exists(p): os.remove(p)
+            d = load(f"{APP}/settings.json", {})
+            if a in d.get("layouts", {}): del d["layouts"][a]; save(f"{APP}/settings.json", d)
+        for a in old["mods"]:
+            for p in (f"{APP}/mods/{a}", f"{APP}/data/{a}"): shutil.rmtree(p, ignore_errors=True)
+    def back_to(self, shown, old):
+        """The last lines of an undo: the old layout is shown again."""
+        if shown not in old["layouts"]: return []
+        edit = f"sed -i '' -E 's/(\"layout\": *)\"{old['layouts'][shown]}\"/\\1\"{shown}\"/' {shlex.quote(f'{APP}/shared.json')}"
+        return [f"sleep 1; herdr-app do layout.switch '{json.dumps({'name': shown})}' > /dev/null 2>&1 || {edit}" if REAL else edit]
+
+    # ---- its background jobs
+    def stop(self):
+        for label, src in self.about.get("services", {}).items():
+            plist = f"{HOME}/Library/LaunchAgents/{label}.plist"
+            if REAL: launchd("bootout", f"gui/{os.getuid()}/{label}")
+            if os.path.exists(plist) and not src: os.makedirs(f"{self.store}/kept", exist_ok=True); shutil.move(plist, f"{self.store}/kept/{label}.plist")  # only its own install can write it again
+            elif os.path.exists(plist): os.remove(plist)
+    def start(self):
+        for label, src in self.about.get("services", {}).items():
+            plist = f"{HOME}/Library/LaunchAgents/{label}.plist"; os.makedirs(os.path.dirname(plist), exist_ok=True); was = f"{self.store}/kept/{label}.plist"
+            if src:
+                with open(f"{self.dir}/{src}") as f: text = f.read().replace("@HOME@", HOME)
+                with open(plist, "w") as f: f.write(text)
+            elif os.path.exists(was): shutil.move(was, plist)
+            else: continue  # its own install started it, or it does not use this one
+            if not REAL: print(f"{label} was not started: this is not your own home folder."); continue
+            launchd("bootout", f"gui/{os.getuid()}/{label}"); time.sleep(1)
+            for _ in range(5):
+                r = launchd("bootstrap", f"gui/{os.getuid()}", plist)
+                if not r.returncode: break
+                time.sleep(1)
+            else: die(f"{label} did not start: {r.stderr.strip()}")
+
+    # What is replaced goes to a folder with a script that puts it back.
+    def backup(self, paths, services=(), last=()):
+        old = f"{STORE}/backup/{self.name}-{dt.datetime.now():%Y%m%d-%H%M%S}"; n, base = 1, old
+        while os.path.exists(old): n += 1; old = f"{base}-{n}"
+        os.makedirs(old, mode=0o700); q = shlex.quote; lines = ["#!/bin/sh", f"# Puts {self.name} back as it was before {os.path.basename(old)}.", "set -e", f"cd {q(old)}"]
+        for i, p in enumerate(paths):
+            lines.append(f"rm -rf {q(p)}")
+            if os.path.lexists(p):
+                to = f"{i:03d}-{os.path.basename(p)}"; shutil.copytree(p, f"{old}/{to}", symlinks=True) if os.path.isdir(p) and not os.path.islink(p) else shutil.copy2(p, f"{old}/{to}", follow_symlinks=False)
+                lines += [f"mkdir -p {q(os.path.dirname(p))}", f"cp -pR {q(to)} {q(p)}"]
+        if REAL:
+            for label in services:
+                plist = q(f"{HOME}/Library/LaunchAgents/{label}.plist"); lines += [f"launchctl bootout gui/{os.getuid()}/{label} 2>/dev/null || true", "sleep 2", f"[ ! -f {plist} ] || launchctl bootstrap gui/{os.getuid()} {plist}"]
+        with open(f"{old}/undo.sh", "w") as f: f.write("\n".join([*lines, *last, 'echo "Put back."', ""]))
+        os.chmod(f"{old}/undo.sh", 0o700); return old
+
+    # ---- what the user asks for
+    def install(self, args):
+        page = "--page" in args; rest = [x for x in args if x not in ("--force", "--page")]
+        if (rest or page) and not self.own: die("Only --force can follow.", 2)
+        if not os.path.isdir(APP): die(f"Open Herdr once first: {APP} does not exist.")
+        if self.record.get("on") is False: die(f"{self.name} is off. Turn it on first: ./module on {self.name}")
+        if "--force" not in args and (odd := self.touched()): die(f"These files were changed after the last install, so nothing was replaced:\n  " + "\n  ".join(odd) + f"\nTake the changes into this repo: ./module pull {self.name}. Or replace them, with a copy kept: ./module install {self.name} --force")
+        if self.own and not page:
+            if subprocess.run(["/bin/sh", f"{self.dir}/install.sh", *rest]).returncode: sys.exit(1)  # it has said why
+            if (need := self.about.get("needs")) and not os.path.exists(self.place(need)): print(f"Then run this again: ./module install {self.name}"); return
+        old = self.old_names(); moved = any(old.values()); part = lambda ks: self.new_keys(ks, old)
+        keys = load(f"{self.herdr}/keys.json", {}); merged, kept = self.merge_keys(keys, part(load(f"{APP}/keys.json", {})), part(self.record.get("keys", {})))  # read all before anything is written
+        others = self.other_layouts(old) if moved else {}; shown, ours = self.shown()
+        files = self.files(); links = {self.place(a): self.place(b) for a, b in self.about.get("links", {}).items()}; services = self.about.get("services", {}) if not page else {}
+        folders = [f"{APP}/{d}/{m}" for m in {**dict.fromkeys(self.mods), **dict.fromkeys(x for a in old["mods"].items() for x in a)} for d in (("mods", "data") if moved else ("mods",))]
+        gone = [p for p in self.record.get("files", {}) if p not in files and os.path.exists(p)]; inside = lambda p: p.startswith(tuple(f"{x}/" for x in folders))
+        undo = self.backup([*folders, *(p for p in [*files, *gone] if not inside(p)), *links, *(f"{HOME}/Library/LaunchAgents/{s}.plist" for s in services), f"{APP}/keys.json", f"{self.store}/record.json", f"{PROGRAM}/modules/{self.name}", *(f"{APP}/layouts/.state/{x}.json" for a in old["layouts"].items() for x in a), *([f"{APP}/settings.json"] if old["layouts"] else []), *others], services, self.back_to(shown, old))
+        self.take_along(old, shown)
+        for d in self.about.get("folders", []): os.makedirs(self.place(d), exist_ok=True)
+        for src, to in self.about.get("once", {}).items():
+            if not os.path.exists(self.place(to)): copy(f"{self.dir}/{src}", self.place(to)); print(f"New: {self.place(to)}")
+        order = sorted(files, key=lambda p: (is_layout(p), p.startswith(f"{APP}/mods/"), p.endswith("/main.js")))  # Herdr reads a mod again at each change: the file that loads the others comes last, and a layout after its mods
+        for p in order:
+            if self.same(files[p], p): continue
+            if is_layout(p): save(p, self.new_layout(self.with_terminals(files[p], p), old))
+            else: copy(files[p], p)
+        for m in self.mods:
+            for f in files_in(f"{APP}/mods/{m}"):
+                if f"{APP}/mods/{m}/{f}" not in files: os.remove(f"{APP}/mods/{m}/{f}")
+        for p, d in others.items(): save(p, d)
+        if moved: time.sleep(1.5 if REAL else 0); self.leave_old(old, shown)  # Herdr has left the old mods by now
+        for p in gone:
+            if os.path.exists(p): os.remove(p)
+        for at, to in links.items():
+            os.makedirs(os.path.dirname(at), exist_ok=True)
+            if os.path.lexists(at): os.remove(at)
+            os.symlink(to, at)
+        if keys: save(f"{APP}/keys.json", merged)
+        self.write(**({} if shown in ours else {"before": shown}), on=True, keys=keys, files={p: self.mark(p) for p in files}, at=int(time.time())); self.keep_program()
+        page or self.start()
+        print(f"{self.name} is installed." + (f" {self.about['after']}" if self.about.get("after") else "") + (f"\nThese shortcuts are yours and stayed: {', '.join(kept)}" if kept else "") + f"\nTo go back: sh {undo}/undo.sh")
+
+    def keep_program(self):
+        to = f"{PROGRAM}/modules/{self.name}"; shutil.rmtree(to, ignore_errors=True)
+        for m in self.mods: os.makedirs(f"{to}/mods/{m}")
+        for f in ["module.json", *(s for s in self.about.get("services", {}).values() if s)]:
+            if os.path.exists(f"{self.dir}/{f}"): copy(f"{self.dir}/{f}", f"{to}/{f}")
+        copy(os.path.realpath(__file__), f"{PROGRAM}/module")
+
+    def off(self):
+        if self.record.get("on") is False: print(f"{self.name} is already off."); return
+        if not self.is_on(): die(f"{self.name} is not installed.")
+        if ask := self.about.get("may_stop"):  # a program that says no while it is at work
+            try: r = subprocess.run([self.place(x) for x in ask], capture_output=True, text=True, timeout=60)
+            except (OSError, subprocess.TimeoutExpired) as e: die(f"{self.name} could not say if it is at work, so nothing was changed: {e}")
+            if r.returncode: die(f"{(r.stderr or r.stdout).strip()} Nothing was changed.")
+        self.write(on=False)  # first: who places the pages now leaves this one out
+        if self.about.get("leave_layout"):
+            shown, ours = self.shown(); to = self.record.get("before", "main") if shown in ours else shown  # the layout they had before this one
+            if REAL: subprocess.run(["herdr-app", "do", "layout.switch", json.dumps({"name": to if os.path.exists(f"{APP}/layouts/{to}.json") else "main"})], capture_output=True)
+            else: print("Choose another layout in Herdr.")
+        self.stop(); taken = self.take_blocks(); self.drop_keys()
+        if taken or self.about.get("leave_layout"): time.sleep(1.5)  # Herdr must have left the block before its mod goes, else it reports an error
+        kept = {}
+        for i, p in enumerate([*(f"{APP}/mods/{m}" for m in self.mods), *(p for p in self.record.get("files", {}) if p.startswith((f"{APP}/layouts/", f"{APP}/themes/")))]):
+            if os.path.exists(p): to = f"{self.store}/kept/{i:03d}-{os.path.basename(p)}"; os.makedirs(os.path.dirname(to), exist_ok=True); shutil.rmtree(to, ignore_errors=True); shutil.move(p, to); kept[p] = to
+        self.write(kept=kept, blocks=taken); print(f"{self.name} is off. Its settings and data stay. Bring it back: ./module on {self.name}")
+
+    def on(self):
+        if self.record.get("on") is not False: print(f"{self.name} is already on." if self.is_on() else f"{self.name} is not installed: ./module install {self.name}"); return
+        kept = self.record.get("kept", {}); there = [p for p in kept if os.path.exists(p)]
+        if there: die("Something else has this name now, so nothing was changed:\n  " + "\n  ".join(there))
+        for p, at in sorted(kept.items(), key=lambda x: "/layouts/" in x[0]): os.makedirs(os.path.dirname(p), exist_ok=True); shutil.move(at, p)
+        keys, mine = load(f"{APP}/keys.json", {}), self.record.get("keys", {})
+        if mine: save(f"{APP}/keys.json", self.merge_keys(mine, keys, {})[0])
+        self.put_blocks(self.record.get("blocks")); self.write(on=True, kept={}, blocks={}); self.start(); print(f"{self.name} is on.")
+
+    def remove(self):
+        if not self.record: die(f"{self.name} is not installed.")
+        if self.record.get("on") is not False: self.off()
+        rest = [p for p in map(self.place, self.about.get("files", {}).values()) if not p.startswith(APP + "/")] + [self.place(a) for a in [*self.about.get("links", {}), *self.about.get("made", [])]]
+        old = self.backup([f"{self.store}/kept", f"{self.store}/record.json", *rest])
+        for p in rest:
+            if os.path.isdir(p) and not os.path.islink(p): shutil.rmtree(p)
+            elif os.path.lexists(p): os.remove(p)
+        shutil.rmtree(self.store, ignore_errors=True); shutil.rmtree(f"{PROGRAM}/modules/{self.name}", ignore_errors=True); print(f"{self.name} is removed. Its settings and data stay. The program files are in {old}")
+
+    def pull(self):
+        n = 0
+        for p, src in self.files().items():
+            if os.path.exists(p) and not self.same(src, p):
+                n += 1; print(os.path.relpath(src, REPO))
+                if is_layout(p): save(src, self.without_pages(self.with_terminals(p, src)))
+                else: copy(p, src)
+        for m in self.mods:
+            for f in files_in(f"{APP}/mods/{m}"):
+                if not os.path.exists(f"{self.herdr}/mods/{m}/{f}"): n += 1; print(f"{os.path.relpath(self.herdr, REPO)}/mods/{m}/{f} (new)".removeprefix("./")); copy(f"{APP}/mods/{m}/{f}", f"{self.herdr}/mods/{m}/{f}")
+        print(f"{n} files taken over. Look at them with git diff. A shared part must also change in kit/: ./module build --check")
+
+
+def names(): return sorted([*(["crew"] if os.path.isdir(f"{REPO}/crew") else []), *(n for n in os.listdir(f"{REPO}/modules") if os.path.isdir(f"{REPO}/modules/{n}"))])
+
+def main():
+    if sys.version_info < (3, 9): die("Python 3.9 or newer is needed.")
+    a = sys.argv[1:] or ["help"]; do = a[0]
+    if do in ("install", "pull", "build") and REPO == os.path.realpath(PROGRAM): die("This copy only turns modules on and off. Use ./module in the repository.")
+    if do == "build": return build(a[1:] == ["--check"])
+    if do == "list" and a[1:] == ["--json"]:
+        ms = [Module(n) for n in names()]
+        return print(json.dumps([{"name": m.name, "title": m.about.get("title") or m.name, "on": m.record.get("on") is not False and m.is_on(), "asks": bool(m.about.get("may_stop"))} for m in ms if m.record], ensure_ascii=False))
+    if do == "list":
+        for name in names(): m = Module(name); print(f"{name:14} {'off' if m.record.get('on') is False else 'on' if m.is_on() else 'not installed':20} {m.about.get('title', '')}")
+        return
+    if do not in ("install", "on", "off", "remove", "pull") or len(a) < 2 or (do != "install" and len(a) > 2): print(__doc__); sys.exit(0 if do in ("help", "-h", "--help") else 2)
+    m = Module(a[1]); m.install(a[2:]) if do == "install" else getattr(m, do)()
+
+if __name__ == "__main__": main()

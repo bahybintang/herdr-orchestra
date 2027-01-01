@@ -1,0 +1,5 @@
+#!/usr/bin/env python3
+"""A stand-in for Claude Code, only for the pictures: it knows its limits and nothing else."""
+import json, sys
+if "/usage" in sys.argv: print(json.dumps({"result": "Current session: 31% used · resets 3pm (Europe/Amsterdam)\nCurrent week (all models): 62% used · resets Jan 5 at 9am (Europe/Amsterdam)\nCurrent week (Opus): 48% used · resets Jan 5 at 9am (Europe/Amsterdam)"}))
+else: sys.exit("This is a stand-in.")

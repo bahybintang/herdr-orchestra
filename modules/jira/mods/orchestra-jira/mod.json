@@ -1,0 +1,66 @@
+{
+ "place": "none",
+ "title": "Jira",
+ "overlay": {
+  "kind": "dialog",
+  "width": 0.88,
+  "height": 0.9
+ },
+ "palette": [
+  {
+   "group": "Jira",
+   "title": "Open Jira",
+   "command": "mod.open",
+   "args": {
+    "name": "orchestra-jira"
+   },
+   "words": "tickets"
+  }
+ ],
+ "crew": {
+  "pages": [
+   {
+    "id": "jira",
+    "title": "Jira",
+    "icon": "ticket",
+    "order": 40,
+    "words": "tickets",
+    "own": true,
+    "read": [
+     "/usr/bin/python3",
+     "-I",
+     "{mod}/jira.py",
+     "read"
+    ],
+    "ask": [
+     "/usr/bin/python3",
+     "-I",
+     "{mod}/jira.py"
+    ],
+    "settings": {
+     "read": [
+      "/usr/bin/python3",
+      "-I",
+      "{mod}/jira.py",
+      "form"
+     ],
+     "save": [
+      "/usr/bin/python3",
+      "-I",
+      "{mod}/jira.py",
+      "act",
+      "-",
+      "settings"
+     ],
+     "with": "crew"
+    },
+    "new": "New ticket",
+    "rows": {
+     "file": "~/.local/share/herdr-modules/jira/rows.json",
+     "inbox": true
+    },
+    "seek": "tickets"
+   }
+  ]
+ }
+}

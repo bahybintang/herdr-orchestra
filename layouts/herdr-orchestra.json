@@ -1,0 +1,385 @@
+{
+ "id": "root",
+ "type": "row",
+ "title": "Herdr Orchestra",
+ "preview": "layouts/herdr-orchestra.svg",
+ "options": {
+  "pane_gaps": {
+   "kind": "choice",
+   "label": "Pane gaps",
+   "description": "Space between split panes.",
+   "default": "off",
+   "choices": [
+    {
+     "value": "off",
+     "label": "Off"
+    },
+    {
+     "value": "4",
+     "label": "4"
+    },
+    {
+     "value": "8",
+     "label": "8"
+    },
+    {
+     "value": "12",
+     "label": "12"
+    }
+   ],
+   "set": {
+    "4": {
+     "main": {
+      "background": "chrome",
+      "content": {
+       "pane": {
+        "gap": 4,
+        "border": {
+         "width": 1,
+         "color": "border"
+        }
+       }
+      }
+     }
+    },
+    "8": {
+     "main": {
+      "background": "chrome",
+      "content": {
+       "pane": {
+        "gap": 8,
+        "border": {
+         "width": 1,
+         "color": "border"
+        }
+       }
+      }
+     }
+    },
+    "12": {
+     "main": {
+      "background": "chrome",
+      "content": {
+       "pane": {
+        "gap": 12,
+        "border": {
+         "width": 1,
+         "color": "border"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "sidebar_button": {
+   "kind": "choice",
+   "label": "Sidebar button",
+   "description": "What clicking the sidebar button does.",
+   "default": "rail",
+   "choices": [
+    {
+     "value": "rail",
+     "label": "Fold to icons"
+    },
+    {
+     "value": "hide",
+     "label": "Hide"
+    }
+   ]
+  },
+  "keep_details": {
+   "kind": "switch",
+   "label": "Keep the details open",
+   "description": "Questions and the task at the right. Off: they show or hide with their button, as you left them.",
+   "default": false,
+   "set": {
+    "on": {
+     "crew-board": {
+      "hidden": false
+     },
+     "crew-task": {
+      "hidden": false
+     }
+    }
+   }
+  }
+ },
+ "theme": {
+  "light": "herdr-orchestra-light",
+  "dark": "herdr-orchestra"
+ },
+ "background": "background",
+ "titlebar": "none",
+ "traffic_lights": [
+  16,
+  19
+ ],
+ "terminal_padding": [
+  12,
+  18
+ ],
+ "resizable": true,
+ "divider": {
+  "width": 1,
+  "color": "border",
+  "hover": "accent",
+  "active": "accent"
+ },
+ "children": [
+  {
+   "id": "sidebar",
+   "type": "column",
+   "size": {
+    "px": 296
+   },
+   "min": 76,
+   "max": 420,
+   "resizable": false,
+   "background": "chrome",
+   "children": [
+    {
+     "id": "sidebar-top",
+     "type": "block",
+     "content": {
+      "mod": "orchestra-side",
+      "props": {
+       "part": "top"
+      }
+     },
+     "size": {
+      "px": 52
+     },
+     "window_drag": true
+    },
+    {
+     "id": "sidebar-list",
+     "type": "block",
+     "content": {
+      "mod": "orchestra-side",
+      "props": {
+       "part": "list"
+      }
+     }
+    },
+    {
+     "id": "sidebar-foot",
+     "type": "block",
+     "content": {
+      "mod": "orchestra",
+      "props": {
+       "role": "foot"
+      }
+     },
+     "size": {
+      "px": 80
+     }
+    }
+   ]
+  },
+  {
+   "id": "desk",
+   "type": "column",
+   "resizable": false,
+   "background": "background",
+   "children": [
+    {
+     "id": "crew-top",
+     "type": "block",
+     "content": {
+      "mod": "orchestra",
+      "props": {
+       "role": "top"
+      }
+     },
+     "size": {
+      "px": 52
+     },
+     "window_drag": true
+    },
+    {
+     "id": "crew-body",
+     "type": "stack",
+     "active": "crew-home",
+     "children": [
+      {
+       "id": "crew-home",
+       "type": "row",
+       "divider": {
+        "width": 1,
+        "color": "border",
+        "hover": "accent",
+        "active": "accent"
+       },
+       "children": [
+        {
+         "id": "crew-chat",
+         "type": "column",
+         "resizable": false,
+         "children": [
+          {
+           "id": "chat",
+           "type": "block",
+           "content": {
+            "mod": "orchestra",
+            "props": {
+             "role": "start"
+            }
+           }
+          },
+          {
+           "id": "chat-line",
+           "type": "block",
+           "content": {
+            "mod": "orchestra",
+            "props": {
+             "role": "line"
+            }
+           },
+           "size": {
+            "px": 36
+           }
+          }
+         ]
+        },
+        {
+         "id": "crew-board",
+         "type": "block",
+         "content": {
+          "mod": "orchestra",
+          "props": {
+           "role": "board"
+          }
+         },
+         "size": {
+          "px": 336
+         },
+         "min": 280,
+         "max": 560
+        }
+       ]
+      },
+      {
+       "id": "crew-worker",
+       "type": "row",
+       "divider": {
+        "width": 1,
+        "color": "border",
+        "hover": "accent",
+        "active": "accent"
+       },
+       "children": [
+        {
+         "id": "main",
+         "type": "block",
+         "background": "border",
+         "content": {
+          "tab": "active",
+          "pane": {
+           "header": {
+            "content": {
+             "mod": "orchestra",
+             "props": {
+              "role": "pane"
+             }
+            },
+            "height": 36,
+            "position": "bottom"
+           },
+           "background": "background",
+           "focus": {
+            "width": 1,
+            "color": "input"
+           },
+           "gap": 1,
+           "lone": true,
+           "focus_lone": false
+          }
+         }
+        },
+        {
+         "id": "panel",
+         "type": "column",
+         "size": {
+          "px": 380
+         },
+         "min": 260,
+         "max": 760,
+         "hidden": true,
+         "resizable": false,
+         "children": [
+          {
+           "id": "panel-head",
+           "type": "block",
+           "content": {
+            "mod": "orchestra",
+            "props": {
+             "role": "panel"
+            }
+           },
+           "size": {
+            "px": 44
+           }
+          },
+          {
+           "id": "panel-body",
+           "type": "stack",
+           "active": "files",
+           "children": [
+            {
+             "id": "files",
+             "type": "block",
+             "content": {
+              "mod": "files",
+              "props": {
+               "bare": true
+              }
+             }
+            },
+            {
+             "id": "changes",
+             "type": "block",
+             "content": {
+              "mod": "changes",
+              "props": {
+               "bare": true
+              }
+             }
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "crew-task",
+         "type": "block",
+         "content": {
+          "mod": "orchestra",
+          "props": {
+           "role": "board"
+          }
+         },
+         "size": {
+          "px": 336
+         },
+         "min": 280,
+         "max": 560
+        }
+       ]
+      },
+      {
+       "id": "crew-page",
+       "type": "block",
+       "content": {
+        "mod": "orchestra",
+        "props": {
+         "role": "page"
+        }
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

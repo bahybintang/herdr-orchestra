@@ -1,0 +1,19 @@
+#!/usr/bin/python3 -I
+"""Answers like `acli`, with invented Jira tickets, for the pictures and for a try-out. It never reaches Jira."""
+import datetime as dt, json, sys
+a = sys.argv[1:]; has = lambda *w: all(x in a for x in w); out = lambda d: (print(d if isinstance(d, str) else json.dumps(d)), sys.exit(0))
+def at(hours): return (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%S.000+0000")
+GROUP = {"Waiting for review": "In Progress", "In progress": "In Progress", "To do": "To Do", "Done": "Done"}
+ROWS = [("SHOP-418", "Payments: shoppers see an error while the card was charged", "In progress", "Highest"), ("PLAT-77", "Move the image cache to the new cluster", "In progress", "High"), ("SHOP-402", "Coupons: remove the old service", "Waiting for review", "Medium"),
+        ("PLAT-81", "Keep database backups for 35 days", "To do", "High"), ("SHOP-425", "Write down how a refund works", "To do", "Low"), ("DESK-1290", "New starter needs access to the reports", "To do", "Medium")]
+p_ = lambda *c: {"type": "paragraph", "content": list(c)}; t_ = lambda s, *m: {"type": "text", "text": s, "marks": [{"type": x} for x in m]}; li = lambda *c: {"type": "listItem", "content": [p_(*c)]}
+BODY = {"type": "doc", "content": [p_(t_("Since Tuesday about 1 in 200 shoppers sees "), t_("Something went wrong", "em"), t_(" after paying, but the money is taken. Support had 14 questions about it.")),
+        p_(t_("What we know", "strong")), {"type": "bulletList", "content": [li(t_("Only with cards of two banks")), li(t_("The bank answers after 20 to 30 seconds, we stop at 10")), li(t_("Orders are paid, but stay on "), t_("open", "code"))]}, p_(t_("Done when", "strong"), t_(": no shopper sees an error for a payment that worked."))]}
+TALK = [("Priya Nair", 20, "I can repeat it with the bank's sandbox. A retry with the same payment id fixes it."), ("Marek Dvorak", 6, "Support would like a list of the orders that are still open, so they can write to those shoppers."), ("Priya Nair", 2, "The pull request is ready for review. The list of orders comes with it.")]
+if has("auth", "status"): out("✓ Authenticated\n  Site: northwind.atlassian.net\n  Email: sam@northwind.example")
+if has("project", "view"): out({"projectTypeKey": "service_desk" if "DESK" in a else "software"})
+if has("workitem", "search"): out([{"key": k, "fields": {"summary": s, "status": {"name": st, "statusCategory": {"name": GROUP[st]}}, "priority": {"name": pr}}} for k, s, st, pr in ROWS] + ([{"key": "X-1", "fields": {"summary": "", "status": {"name": "Done", "statusCategory": {"name": "Done"}}}}] if "status" in a else []))
+if has("workitem", "view"):
+    k = next((r for r in ROWS if r[0] in a), ROWS[0])
+    out({"fields": {"summary": k[1], "description": BODY, "created": at(70), "updated": at(2), "reporter": {"displayName": "Ines Vidal"}, "assignee": {"displayName": "Sam Rivera"}, "priority": {"name": k[3]}, "status": {"name": k[2]}, "issuetype": {"name": "Task"}, "comment": {"comments": [{"author": {"displayName": w}, "created": at(h), "body": {"type": "doc", "content": [p_(t_(b))]}} for w, h, b in TALK]}}})
+print("The demo does not do that.", file=sys.stderr); sys.exit(1)

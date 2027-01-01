@@ -1,0 +1,48 @@
+{
+ "place": "none",
+ "title": "Claude usage",
+ "overlay": {
+  "kind": "dialog",
+  "width": 0.88,
+  "height": 0.9
+ },
+ "palette": [
+  {
+   "group": "Claude usage",
+   "title": "Open Claude usage",
+   "command": "mod.open",
+   "args": {
+    "name": "orchestra-usage"
+   },
+   "words": "limits cost"
+  }
+ ],
+ "crew": {
+  "pages": [
+   {
+    "id": "usage",
+    "title": "Usage",
+    "icon": "chart-column",
+    "order": 60,
+    "words": "limits cost claude mac",
+    "window": true,
+    "read": [
+     "/usr/bin/python3",
+     "-I",
+     "{mod}/usage.py",
+     "read"
+    ],
+    "cost": [
+     "/usr/bin/python3",
+     "-I",
+     "{mod}/usage.py",
+     "cost"
+    ],
+    "rows": {
+     "file": "~/.local/share/herdr-modules/claude-usage/rows.json",
+     "limits": true
+    }
+   }
+  ]
+ }
+}

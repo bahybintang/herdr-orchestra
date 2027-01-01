@@ -1,0 +1,60 @@
+{
+ "acme": {
+  "aws": [
+   "acme-"
+  ],
+  "kube": "acme",
+  "bundle": "acme",
+  "jira": "Acme",
+  "slack": {
+   "channel": "C00000000",
+   "name": "shared-acme"
+  },
+  "title": [
+   "\\[Acme[-\\]]"
+  ],
+  "integration": [
+   "^Acme"
+  ],
+  "instana": {
+   "url": "https://acme.example.com",
+   "keychain": "acme-instana"
+  },
+  "vpn": [
+   "Acme - Prod",
+   "Acme - NonProd"
+  ]
+ },
+ "globex": {
+  "aws": [
+   "globex-"
+  ],
+  "kube": "globex",
+  "bundle": "globex",
+  "jira": "Globex",
+  "title": [
+   "\\[Globex[-\\]]"
+  ],
+  "integration": [
+   "^Globex"
+  ],
+  "instana": null,
+  "vpn": [
+   "Globex - Prod"
+  ]
+ },
+ "initech": {
+  "aws": [],
+  "kube": null,
+  "bundle": "initech",
+  "jira": "Initech",
+  "title": [
+   "\\[Initech\\]"
+  ],
+  "integration": [
+   "^Initech"
+  ],
+  "instana": null,
+  "vpn": []
+ }
+}

@@ -1,0 +1,91 @@
+{
+ "place": "none",
+ "title": "Crew",
+ "palette": [
+  {
+   "group": "Crew",
+   "title": "Search tasks, PRs and tickets",
+   "command": "orchestra.search",
+   "words": "find go to"
+  },
+  {
+   "group": "Crew",
+   "title": "Open Inbox",
+   "command": "orchestra.inbox",
+   "words": "questions needs you"
+  },
+  {
+   "group": "Crew",
+   "title": "Open History",
+   "command": "orchestra.history",
+   "words": "closed tasks cost"
+  },
+  {
+   "group": "Crew",
+   "title": "Open crew settings",
+   "command": "orchestra.settings",
+   "words": "on-call customers settings workers models slack"
+  },
+  {
+   "group": "Crew",
+   "title": "New note",
+   "command": "orchestra.note",
+   "words": "idea task"
+  },
+  {
+   "group": "Crew",
+   "title": "New ticket",
+   "command": "orchestra.ticket",
+   "words": "jira create"
+  },
+  {
+   "group": "Crew",
+   "title": "Go to the orchestrator",
+   "command": "orchestra.main",
+   "words": "chat"
+  },
+  {
+   "group": "Crew",
+   "title": "Next question",
+   "command": "orchestra.next",
+   "words": "needs you"
+  },
+  {
+   "group": "Crew",
+   "title": "New orchestrator chat",
+   "command": "orchestra.fresh",
+   "words": "fresh"
+  },
+  {
+   "group": "Crew",
+   "title": "Show or hide the board",
+   "command": "orchestra.board",
+   "words": "side panel"
+  }
+ ],
+ "crew": {
+  "pages": [
+   {
+    "id": "inbox",
+    "title": "Inbox",
+    "icon": "inbox",
+    "order": 10,
+    "words": "questions follow-ups"
+   },
+   {
+    "id": "history",
+    "title": "History",
+    "icon": "history",
+    "order": 50,
+    "words": "closed tasks chats"
+   },
+   {
+    "id": "settings",
+    "title": "Settings",
+    "icon": "settings",
+    "order": 99,
+    "words": "customers workers modules"
+   }
+  ]
+ }
+}

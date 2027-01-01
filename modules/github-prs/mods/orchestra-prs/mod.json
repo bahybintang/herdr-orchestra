@@ -1,0 +1,46 @@
+{
+ "place": "none",
+ "title": "PRs",
+ "overlay": {
+  "kind": "dialog",
+  "width": 0.88,
+  "height": 0.9
+ },
+ "palette": [
+  {
+   "group": "PRs",
+   "title": "Open PRs",
+   "command": "mod.open",
+   "args": {
+    "name": "orchestra-prs"
+   },
+   "words": "pull requests review github"
+  }
+ ],
+ "crew": {
+  "pages": [
+   {
+    "id": "prs",
+    "title": "PRs",
+    "icon": "git-pull-request",
+    "order": 30,
+    "words": "pull requests review github",
+    "own": true,
+    "read": [
+     "/usr/bin/python3",
+     "-I",
+     "{mod}/prs.py",
+     "read"
+    ],
+    "ask": [
+     "/usr/bin/python3",
+     "-I",
+     "{mod}/prs.py"
+    ],
+    "rows": {
+     "file": "~/.local/share/herdr-modules/github-prs/rows.json"
+    }
+   }
+  ]
+ }
+}

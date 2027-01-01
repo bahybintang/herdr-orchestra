@@ -1,0 +1,42 @@
+# Crew
+
+One chat, the orchestrator, that runs your coding agents in Herdr. You say what you want done. It starts a worker for each task, answers what it can, and puts the rest in your Inbox.
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="../docs/images/crew-light.png">
+  <img alt="The orchestrator's chat with the task tree and the next question" src="../preview.png">
+</picture>
+
+It works alone. The other modules ([PRs](../modules/github-prs), [Jira](../modules/jira), [Claude usage](../modules/claude-usage), [on-call](../modules/on-call)) each add a page when they are on.
+
+**Needs:** macOS, [Herdr](https://herdr.dev), [Claude Code](https://claude.com/claude-code), logged in, and Python 3.9 or newer. For Slack mentions in the Inbox also `slackcli`, logged in.
+
+## Set it up
+
+Paste this to an agent in Herdr:
+
+```text
+Add the crew orchestrator to my Herdr: clone https://github.com/bahybintang/herdr-orchestra and follow its SETUP.md for the module crew only.
+```
+
+| | |
+|---|---|
+| Install, update | `./module install crew`, from the top of this repository |
+| Open | `cmd-shift-l` switches between Herdr's own layout and this one |
+| Off, on | `./module off crew`, `./module on crew`. Off brings back the layout you had |
+| Remove | `./module remove crew`. Tasks, history and settings stay in `~/.crew`; delete that folder to forget them |
+
+## How it works
+
+- **The orchestrator** is a Claude Code session with the command `crew`. It cannot edit files: work goes to a worker. Your own rules for it go in `~/.crew/CLAUDE.local.md`, which no update touches.
+- **A worker** is a Claude Code session in a tab of its own. It reports with `crew report`.
+- **The recorder** is a small background job. It follows the sessions and keeps the lists that the window shows.
+- **The Inbox** has worker questions, permission prompts, things you put off, and the Slack and Jira items that need you. A small model sorts new Slack and Jira items; it only labels them, and what it sets aside stays visible with the reason.
+
+## What it never does by itself
+
+- It answers no permission prompt of Claude Code. Those come to you.
+- It is told to ask you before anything is sent, pushed, merged, deployed or deleted. That is an instruction to an agent, not a lock: your own Claude Code permissions are the lock.
+- It sends nothing to Slack, GitHub or Jira. It only reads them.
+
+Settings: `cmd-,`. How many workers run at once, their models, and what is read. Tests: `./test.sh crew`. Before you change something: [AGENTS.md](AGENTS.md).

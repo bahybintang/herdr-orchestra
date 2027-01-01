@@ -1,0 +1,12 @@
+{
+  "layout:herdr-orchestra": {
+    "cmd-,": "orchestra.settings",
+    "cmd-shift-n": "orchestra.fresh",
+    "cmd-shift-j": "orchestra.next",
+    "cmd-shift-h": "orchestra.main",
+    "cmd-shift-i": "orchestra.inbox"
+  },
+  "mod:orchestra": {
+    "escape": "orchestra.esc"
+  }
+}

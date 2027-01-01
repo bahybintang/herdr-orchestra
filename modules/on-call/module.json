@@ -1,0 +1,25 @@
+{
+ "title": "On-call agent: takes the page, investigates, and wakes you only when it must",
+ "needs": "{home}/.local/bin/oncall",
+ "may_stop": [
+  "{home}/.local/bin/oncall",
+  "power",
+  "free"
+ ],
+ "services": {
+  "me.oncall-agent": null,
+  "me.oncall-agent.watchdog": null,
+  "me.oncall-agent.minute": null
+ },
+ "made": [
+  "{home}/.local/bin/oncall",
+  "{home}/.oncall-agent/app",
+  "{home}/.oncall-agent/previous",
+  "{home}/.oncall-agent/launchd"
+ ],
+ "renamed": {
+  "mods": {
+   "oncall": "orchestra-oncall"
+  }
+ }
+}

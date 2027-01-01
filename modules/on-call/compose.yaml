@@ -1,0 +1,76 @@
+# docker compose --profile demo up            the dashboard with invented alerts, http://127.0.0.1:8801
+# docker compose --profile agent up -d        the real agent and its watchdog, http://127.0.0.1:8787
+#
+# Nothing starts without a profile. ONE agent per Opsgenie account: never start this one while another runs on a laptop.
+# Before the first start: docs/configuration.md, "In Docker".
+name: oncall-agent
+
+x-hardened: &hardened
+  restart: unless-stopped
+  read_only: true
+  tmpfs: ["/tmp:size=128m,mode=1777"]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 512
+  logging: { driver: local, options: { max-size: 10m, max-file: "3" } }
+
+x-agent-image: &agent-image
+  image: oncall-agent:local
+  build:
+    context: .
+    dockerfile: deploy/docker/Dockerfile
+    target: agent
+    args: { UID: "${ONCALL_UID:-1000}" }       # on Linux: your own user id, so the container can read your private files
+
+x-agent-env: &agent-env
+  ONCALL_CONFIG: /etc/oncall-agent/config.json
+  ONCALL_CUSTOMERS: /etc/oncall-agent/customers.json
+  ONCALL_SECRETS_DIR: /run/secrets
+
+services:
+  agent:
+    <<: [*hardened, *agent-image]
+    profiles: [agent]
+    depends_on: [watchdog]                      # so the watchdog stops after the agent, never before it
+    environment: *agent-env
+    ports: ["127.0.0.1:8787:8787"]              # both numbers must be the port of config.json: the Host check compares them
+    stop_grace_period: 3m                       # time to hand alerts back and restore your notification rules
+    secrets: [opsgenie.api_key, opsgenie.sre_automation_api_key]
+    volumes:
+      - data:/var/lib/oncall-agent
+      - home:/home/oncall                       # the claude login and the caches of aws and kubectl
+      - { type: bind, source: "${ONCALL_LOCAL:-./local}", target: /etc/oncall-agent, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: "${ONCALL_AWS_CONFIG:-./local/aws-config}", target: /home/oncall/.aws/config, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: "${ONCALL_KUBE_CONFIGS:-./local/kube}", target: /home/oncall/.kube/configs, read_only: true, bind: { create_host_path: false } }
+
+  watchdog:                                     # it reads the heartbeat in the shared database, not a process id
+    <<: [*hardened, *agent-image]
+    profiles: [agent]
+    command: ["watchdog", "--loop"]
+    environment: *agent-env
+    stop_grace_period: 1m
+    secrets: [opsgenie.api_key, opsgenie.sre_automation_api_key]
+    volumes:
+      - data:/var/lib/oncall-agent
+      - { type: bind, source: "${ONCALL_LOCAL:-./local}", target: /etc/oncall-agent, read_only: true, bind: { create_host_path: false } }
+    healthcheck:
+      test: ["CMD", "python3", "-m", "oncall_agent", "health", "watchdog"]
+      interval: 60s
+      timeout: 6s
+      start_period: 30s
+
+  demo:
+    <<: *hardened
+    profiles: [demo]
+    image: oncall-agent:demo
+    build: { context: ., dockerfile: deploy/docker/Dockerfile, target: demo }
+    restart: "no"
+    ports: ["127.0.0.1:8801:8801"]
+
+volumes:
+  data:                                         # keep it a volume: SQLite needs both containers on one real file system
+  home:
+
+secrets:                                        # the names are "<opsgenie_keychain>.<key>"; add one per monitoring token the same way
+  opsgenie.api_key: { file: "${ONCALL_SECRETS:-./secrets}/opsgenie.api_key" }
+  opsgenie.sre_automation_api_key: { file: "${ONCALL_SECRETS:-./secrets}/opsgenie.sre_automation_api_key" }

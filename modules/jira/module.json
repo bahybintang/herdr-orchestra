@@ -1,0 +1,8 @@
+{
+ "title": "Jira: your open tickets",
+ "renamed": {
+  "mods": {
+   "jira": "orchestra-jira"
+  }
+ }
+}

@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""oncall power on [--stay] | power off | power status | start [--until HH:MM] | stop | status | hold-vpn | release-vpn | vpn-status | vpn-store <customer> | vpn-login "<profile>" [--check] | sso-status | sso-login | answer <n> | feedback <n> <value> [note] | drafts | post <draft> | expose on|off | open"""
+import json, os, sys, time, urllib.error, urllib.request
+from datetime import datetime, timedelta
+HOME = os.path.expanduser(os.environ.get("ONCALL_HOME") or "~/.oncall-agent")
+def port():
+    try:                                # where it listens now; a new port in config.json counts only after a restart
+        with open(os.path.join(HOME, "data", "port")) as f: return int(f.read())
+    except (OSError, ValueError): pass
+    try:
+        with open(os.environ.get("ONCALL_CONFIG") or os.path.join(HOME, "config.json")) as f: return int(json.load(f).get("port") or 8787)
+    except (OSError, ValueError, TypeError): return 8787
+U = f"http://127.0.0.1:{port()}"
+def call(p, b=None):
+    r = urllib.request.Request(U + p, data=None if b is None else json.dumps(b).encode(), headers={"X-Oncall": "1", "Content-Type": "application/json"})
+    try:
+        return json.load(urllib.request.urlopen(r, timeout=20))
+    except urllib.error.HTTPError as e:
+        sys.exit(json.load(e).get("error", str(e)))
+    except OSError:
+        if c == "status" and os.path.isdir(os.path.join(HOME, "launchd")): sys.exit("On-call is off. Your alert tools notify you as usual. Turn it on in Herdr, or: oncall power on")
+        sys.exit("The service is not running. Start it: " + (("oncall power on" if os.path.isdir(os.path.join(HOME, "launchd")) else "launchctl kickstart gui/$(id -u)/me.oncall-agent") if sys.platform == "darwin" else "docker compose --profile agent up -d"))
+a = sys.argv[1:] or ["status"]
+c = a[0]
+if c in ("power", "desk", "act", "form"):                        # it must work while the service does not run
+    os.chdir(os.path.join(HOME, "app")); os.execvp(sys.executable, [sys.executable, "-m", "oncall_agent", *a])
+if c == "start":
+    until = None
+    if "--until" in a:
+        t = datetime.strptime(a[a.index("--until") + 1], "%H:%M"); n = datetime.now()
+        d = n.replace(hour=t.hour, minute=t.minute, second=0, microsecond=0)
+        until = (d if d > n else d + timedelta(days=1)).timestamp()
+    call("/api/start", {"until": until}); print("Started. It acts only while you are primary on call.")
+elif c == "stop":
+    call("/api/stop", {})
+    for _ in range(40):
+        time.sleep(1.5); s = call("/api/state")
+        if not s["on_duty"]: print("Stopped. Your settings are restored and unfinished alerts are handed back."); break
+    else: sys.exit("NOT stopped cleanly yet: " + json.dumps(s["health"]))
+elif c == "status":
+    s = call("/api/state")
+    print("ON DUTY" if s["ready"] else "NOT on duty yet" if s["enabled"]["on"] and (s["primary"] or s["on_duty"]) else "idle, you are not primary" if s["enabled"]["on"] else "stopped")
+    for x in s.get("sources", []):
+        print(f"{x['name']}: " + (f"NOT WORKING, {x['problem']}" if x["problem"] else "ON DUTY" if x["duty"] else "you are not primary" if x["primary"] is False else "waiting") + (f" ({x['waits']} not confirmed yet)" if x["waits"] else ""))
+    for k, v in s["health"].items(): print(f"! {k}: {v}")
+    for x in s["active"]: print(f"{x['priority']} #{x['tiny']} {x['customer']} {'PAGED YOU' if x['paged'] and not x['answered'] else x['state']}: {x['title'][:90]}\n    {s['latest'].get(x['id'], '')[:150]}")
+    print("last 24 h:", ", ".join(f"{t['n']} {t['verdict'] or 'other'}" for t in s["today"]) or "none", "|", sum(o["status"] == "waiting" for o in s["outbox"]), "drafts waiting |", U)
+    for o in s["outbox"]:
+        if o["status"] == "failed": print(f"! draft {o['n']} was not posted: {o['detail']}")
+elif c in ("hold-vpn", "release-vpn"): call("/api/hold", {"on": c == "hold-vpn"}); print("ok")
+elif c in ("sso-status", "sso-login"):
+    if c == "sso-login": call("/api/sso", {"do": "login"}); print("Logging in.", flush=True)
+    for _ in range(60):
+        s = call("/api/sso")
+        if c == "sso-status" or not s["busy"]: break
+        time.sleep(2)
+    if s["why"]: sys.exit(s["why"])
+    print(f"{s['session']}: " + (f"logged in until {datetime.fromtimestamp(s['until']):%H:%M}" if s["until"] else "not logged in") + f", automatic login {'on' if s['auto'] else 'off'}")
+    if s["window"]: print("The sign-in window is open.")
+    if s["problem"]: sys.exit("! " + s["problem"])
+elif c == "drafts":
+    for o in call("/api/state")["outbox"]: print(f"{o['n']} {o['status']} {o['kind']} #{o['tiny'] or '-'} {o['detail'] or ''}\n    {o['text'][:200]}")
+elif c == "post": call("/api/slack", {"n": int(a[1])}); print("queued; see: oncall drafts")
+elif c == "answer": call("/api/answer", {"id": a[1]}); print("ok, it is yours")
+elif c == "feedback": call("/api/feedback", {"id": a[1], "value": a[2], "note": " ".join(a[3:])}); print("ok")
+elif c == "expose":
+    r = call("/api/expose", {"on": a[1] == "on"}); print(f"{r['url']}  password: {r['password']}" if r.get("password") else "closed")
+    if r.get("phones"): print("no password needed on: " + ", ".join(r["phones"]))
+elif c == "open":
+    import webbrowser; webbrowser.open(U); print(U)
+elif c == "vpn-store":                          # typed by the engineer here, hidden; goes to the Keychain through a pipe, never through an argument
+    import base64, getpass, re, subprocess
+    with open(os.environ.get("ONCALL_CUSTOMERS") or os.path.join(HOME, "customers.json")) as f: known = {k: v["vpn_keychain"] for k, v in json.load(f).items() if v.get("vpn_keychain")}
+    if len(a) != 2 or a[1] not in known: sys.exit("usage: oncall vpn-store <customer>   customers: " + ", ".join(known))
+    if not sys.stdin.isatty(): sys.exit("Run this in a terminal: you type the login yourself.")
+    print(f"VPN login of {a[1]}. An empty answer keeps what is stored.")
+    for account, text, ask in (("username", "User name: ", input), ("password", "Password (hidden): ", getpass.getpass), ("totp", "Set-up key of the 6-digit code, or its otpauth:// address (hidden): ", getpass.getpass)):
+        v = ask(text).strip()
+        if not v: continue
+        if account == "totp":
+            m = re.search(r"[?&]secret=([A-Za-z2-7]+)", v) if v.startswith("otpauth://") else re.fullmatch(r"[A-Za-z2-7 =-]{16,}", v)
+            k = re.sub(r"[ =-]", "", m[1] if m and v.startswith("otpauth://") else v).upper()
+            try: base64.b32decode(k + "=" * (-len(k) % 8)) if m else 1 / 0
+            except (ValueError, ZeroDivisionError): sys.exit("That is not a set-up key. It is the long key behind the code (letters and the digits 2 to 7), not the 6 digits.")
+        if not v.isascii() or not v.isprintable(): sys.exit(f"The {account} has characters that the Keychain tool cannot give back. Nothing was stored for it.")
+        subprocess.run(["/usr/bin/security", "-i"], input=f'add-generic-password -U -s "{known[a[1]]}" -a {account} -T /usr/bin/security -X {v.encode().hex()}\n', text=True, capture_output=True, timeout=60)
+        back = subprocess.run(["/usr/bin/security", "find-generic-password", "-s", known[a[1]], "-a", account, "-w"], capture_output=True, text=True, timeout=60).stdout.rstrip("\n")
+        print(f"  {account}: " + ("stored" if back == v else "NOT stored correctly"))
+elif c in ("vpn-status", "vpn-login"):          # through the database, not the web port: a login can only be started on this laptop
+    import shutil, sqlite3, subprocess, uuid
+    vpn = shutil.which("aws-vpn-client", path="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin")
+    if not vpn: sys.exit("aws-vpn-client is not installed on this computer, so VPN switching is off.")
+    db = sqlite3.connect(os.environ.get("ONCALL_DB") or os.path.join(HOME, "data", "oncall.db"), timeout=20, isolation_level=None)
+    def kv(k):
+        try: r = db.execute("SELECT v FROM kv WHERE k=?", (k,)).fetchone()
+        except sqlite3.OperationalError: return None          # the service never ran
+        return json.loads(r[0]) if r else None
+    if c == "vpn-status":
+        def cli(x):
+            try: return json.loads(subprocess.run([vpn, x], capture_output=True, text=True, timeout=15).stdout)
+            except (OSError, ValueError, subprocess.TimeoutExpired): sys.exit("aws-vpn-client does not answer")
+        up, fails, orig = {x["profile-name"]: x["connection-status"] for x in cli("list-connections")}, kv("vpn_login_fails") or {}, kv("vpn_original") or {}
+        for p in sorted(cli("list-profiles"), key=lambda p: p["profile-name"]):
+            n = p["profile-name"]
+            print(f"{n:24} {up.get(n, 'not connected'):16} {'login' if p['auth-type'] == 'saml' else 'certificate':12}" + (" connected by the agent" if n in orig.get("mine", []) else "") +
+                  (" yours, comes back after the investigations" if n in orig.get("down", []) else "") + (f" automatic login stopped: {fails[n]['why']}" if n in fails else ""))
+        print("VPN hold:", "on" if kv("hold_vpn") else "off")
+    else:
+        names = [x for x in a[1:] if not x.startswith("--")]
+        if len(names) != 1: sys.exit('usage: oncall vpn-login "<profile>" [--check]')
+        if time.time() - (kv("heartbeat") or 0) > 60: sys.exit("The service is not running.")
+        i = uuid.uuid4().hex
+        db.execute("INSERT INTO kv VALUES('vpn_manual',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (json.dumps({"id": i, "profile": names[0], "check": "--check" in a}),))
+        print("Checking." if "--check" in a else "Logging in.", flush=True)
+        for _ in range(300):
+            time.sleep(1); r = kv("vpn_manual_result") or {}
+            if r.get("id") == i: print(f"{r['status']}: {r['detail']}"); sys.exit(0 if r["status"] in ("connected", "check") else 1)
+        sys.exit("No answer after 5 minutes. See: oncall status")
+else: sys.exit(__doc__)

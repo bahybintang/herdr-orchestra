@@ -1,0 +1,23 @@
+Herdr Orchestra
+Copyright 2026-2027 the Herdr Orchestra authors
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Parts that come from others:
+
+- Herdr (https://herdr.dev), Apache License 2.0. mods/orchestra-side/{menus,spaces}.js
+  started as its mod "sheet-side" 0.1.21 and were changed for the tree of tasks.
+  mods/orchestra-machine-add is its mod "machine-add" 0.1.21 with one
+  command changed.
+- Over9k (https://github.com/herunan/herdr-over9k), MIT. The price list and the
+  reading of Claude Code's transcripts in modules/claude-usage. License:
+  modules/claude-usage/mods/orchestra-usage/LICENSE-over9k.
+- Lucide icons (https://lucide.dev), ISC. License: kit/icons/LICENSE.
+- Geist and JetBrains Mono, both under the SIL Open Font License 1.1, in the
+  on-call web page. License: modules/on-call/ui/public/FONT-LICENSE.txt.
+
+The arrangement of the window follows T3 Code (https://github.com/pingdotgg/t3code).
+No code of it is used.
+
+Names and marks such as Slack, Jira, GitHub, Opsgenie, PagerDuty and Claude belong
+to their owners. This project is not made or approved by them.

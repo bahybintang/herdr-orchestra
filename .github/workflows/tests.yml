@@ -1,0 +1,79 @@
+name: tests
+on:
+  push: { branches: [main] }
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  modules: # crew, github-prs, jira and claude-usage need a Mac
+    strategy:
+      fail-fast: false
+      matrix: { python: ["3.12", "3.15"] }
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "${{ matrix.python }}" }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - run: for m in crew github-prs jira claude-usage; do echo "== $m"; ./test.sh "$m" || bad=1; done; [ -z "$bad" ]
+
+  on-call:
+    defaults: { run: { working-directory: modules/on-call } }
+    strategy:
+      fail-fast: false
+      matrix: { os: [ubuntu-latest, macos-latest], python: ["3.12", "3.15"] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "${{ matrix.python }}" }
+      - run: python -m tests
+
+  on-call-page:
+    defaults: { run: { working-directory: modules/on-call } }
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm, cache-dependency-path: modules/on-call/ui/package-lock.json }
+      - run: npm ci --no-audit --no-fund
+        working-directory: modules/on-call/ui
+      - run: npm run build # checks the types first
+        working-directory: modules/on-call/ui
+      - name: The committed page is the one the source builds
+        run: |
+          if [ -n "$(git status --porcelain oncall_agent/static)" ]; then
+            git --no-pager diff --stat oncall_agent/static
+            echo "::error::oncall_agent/static does not match ui/. Run 'make ui' and commit the result."
+            exit 1
+          fi
+
+  on-call-docker:
+    defaults: { run: { working-directory: modules/on-call } }
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: make docker-test
+      - name: The demo answers from a read-only container
+        run: |
+          docker compose --profile demo up --build --detach --wait --wait-timeout 90 demo
+          curl -fsS http://127.0.0.1:8801/api/state > /dev/null
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: other.example' http://127.0.0.1:8801/)" = 403
+          docker compose --profile demo down
+      - run: docker build -f deploy/docker/Dockerfile --target agent -t oncall-agent:ci .
+      - run: docker run --rm --entrypoint sh oncall-agent:ci -c 'aws --version && kubectl version --client && claude --version && jq --version && git --version'

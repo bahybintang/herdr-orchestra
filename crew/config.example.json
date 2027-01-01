@@ -1,0 +1,8 @@
+{
+ "max_working": 5,
+ "adopt": false,
+ "slack_workspace": null,
+ "slack_host": null,
+ "trusted_folders": [],
+ "spaces": {}
+}

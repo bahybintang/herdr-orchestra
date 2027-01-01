@@ -1,0 +1,14 @@
+# Only what an image needs is sent to the builder, so a local config or secret can never end up in a layer.
+*
+!oncall_agent
+!ui
+!tests
+!mods
+!bin
+!config
+!pyproject.toml
+**/__pycache__
+**/node_modules
+**/.DS_Store
+**/*.db*
+**/*.log

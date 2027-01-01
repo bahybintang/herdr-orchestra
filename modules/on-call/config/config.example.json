@@ -1,0 +1,34 @@
+{
+ "team": "My Team",
+ "schedule": "My Schedule",
+ "opsgenie_on": true,
+ "pagerduty_on": false,
+ "opsgenie_keychain": "opsgenie",
+ "opsgenie_region": "eu",
+ "pagerduty_keychain": "pagerduty",
+ "jira_project": "OPS",
+ "slack_post": "off",
+ "slack": {
+  "team": "T00000000",
+  "user": "U00000000",
+  "channels": [
+   "C00000000",
+   "C00000001"
+  ]
+ },
+ "vpn_auto_login": false,
+ "sso_session": "",
+ "sso_auto_login": true,
+ "guidance": {
+  "notes": [
+   "~/.claude/rules"
+  ],
+  "skills": [
+   "~/.claude/skills"
+  ],
+  "inline": [
+   "alert-check"
+  ],
+  "skip": []
+ }
+}

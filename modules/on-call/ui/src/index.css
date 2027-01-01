@@ -1,0 +1,86 @@
+@import "tailwindcss";
+
+/* Names and values are those of DESIGN.md, so this page and the Herdr app look like one product. Sizes and arrangement follow T3 Code (MIT, © 2026 T3 Tools Inc.). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@font-face { font-family: Text; src: url(/text.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: Code; src: url(/mono.woff2) format("woff2"); font-weight: 100 800; font-display: swap; }
+
+:root {
+  color-scheme: light;
+  --bg: #fcfcfc; --chrome: #fafafa; --surface: #ffffff; --pop: #ffffff; --raised: #ffffff; --code: #f7f7f8; --fg: #18181b; --muted: #6b6b74; --dim: #8a8a93;
+  --hover: #f4f4f5; --selected: #ececee; --line: #e4e4e7; --field: #d4d4d8;
+  --accent: #1b4ed8; --warn: #b45309; --bad: #b91c1c; --ok: #047857; --blue: #1d4ed8; --purple: #6d28d9; --scrim: #18181b40;
+}
+.dark {
+  color-scheme: dark;
+  --bg: #17191d; --chrome: #101114; --surface: #1d1f24; --pop: #25272b; --raised: #2c2e31; --code: #131518; --fg: #eeeeef; --muted: #a0a1a4; --dim: #85868a;
+  --hover: #ffffff0e; --selected: #ffffff17; --line: #ffffff18; --field: #ffffff24;
+  --accent: #346bf1; --warn: #fbbf24; --bad: #f87171; --ok: #34d399; --blue: #60a5fa; --purple: #a78bfa; --scrim: #00000080;
+}
+
+@theme inline {
+  --color-*: initial;
+  --color-bg: var(--bg); --color-chrome: var(--chrome); --color-surface: var(--surface); --color-pop: var(--pop); --color-raised: var(--raised); --color-code: var(--code);
+  --color-fg: var(--fg); --color-muted: var(--muted); --color-dim: var(--dim); --color-hover: var(--hover); --color-selected: var(--selected); --color-line: var(--line); --color-field: var(--field);
+  --color-accent: var(--accent); --color-warn: var(--warn); --color-bad: var(--bad); --color-ok: var(--ok); --color-blue: var(--blue); --color-purple: var(--purple); --color-scrim: var(--scrim); --color-white: #fff; --color-black: #000; --color-transparent: transparent;
+  --font-sans: Text, system-ui, sans-serif; --font-mono: Code, ui-monospace, monospace;
+  --text-meta: 11px; --text-meta--line-height: 16px; --text-small: 12px; --text-small--line-height: 17px; --text-body: 14px; --text-body--line-height: 20px; --text-title: 16px; --text-title--line-height: 22px; --text-number: 20px; --text-number--line-height: 26px;
+  --radius-tag: 4px; --radius-row: 6px; --radius-control: 8px; --radius-card: 12px; --radius-window: 16px;
+}
+
+@layer base {
+  * { border-color: var(--line); scrollbar-width: thin; scrollbar-color: var(--field) transparent; }
+  html, body, #root { height: 100%; }
+  html { font-family: var(--font-sans); -webkit-text-size-adjust: 100%; }
+  body { @apply bg-bg text-fg text-body antialiased; overflow: hidden; overscroll-behavior: none; font-variant-numeric: tabular-nums; -webkit-tap-highlight-color: transparent; }
+  button { cursor: pointer; }
+  button[aria-disabled=true], button:disabled { cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  [tabindex="-1"]:focus-visible { outline: none; }
+  ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+  ::placeholder { color: var(--dim); opacity: 1; }
+  @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
+}
+
+@layer components {
+  .btn { @apply inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-control border px-3 text-body font-medium whitespace-nowrap select-none; transition: background-color .12s, transform .08s; }
+  .btn:active:not([aria-disabled=true], :disabled) { transform: scale(.98); }
+  .btn svg { @apply size-4 shrink-0; }
+  .btn-main { @apply border-transparent bg-accent text-white; } .btn-main:hover { background: color-mix(in srgb, var(--accent) 88%, var(--fg)); }
+  .btn-line { @apply border-field bg-raised text-fg; } .btn-line:hover { background: color-mix(in srgb, var(--raised) 92%, var(--fg)); }
+  .btn-bare { @apply border-transparent text-muted; } .btn-bare:hover { @apply bg-hover text-fg; }
+  .btn-red { @apply border-field bg-raised text-bad; } .btn-red:hover { background: color-mix(in srgb, var(--raised) 90%, var(--bad)); }
+  .btn-icon { @apply w-8 px-0; }
+  .btn[aria-disabled=true], .btn:disabled { @apply border-line bg-transparent text-dim; } .btn-bare[aria-disabled=true] { @apply border-transparent; }
+
+  .field { @apply w-full min-w-0 rounded-control border border-field bg-transparent px-2.5 text-body text-fg; }
+  .field:hover { background: var(--hover); } .field:focus-visible { outline-offset: -1px; }
+  input.field, button.field { @apply h-8; }
+
+  .menu { @apply z-50 rounded-control border border-line bg-pop p-1 text-body shadow-lg shadow-black/20 outline-none; }
+  .menu-row { @apply flex min-h-7 w-full cursor-pointer items-center gap-2 rounded-row px-2 py-1 text-left text-body outline-none select-none; }
+  .menu-row:hover, .menu-row[data-highlighted] { @apply bg-hover; }
+
+  .card { @apply rounded-card border bg-surface; }
+  .tag { @apply inline-flex h-[18px] shrink-0 items-center rounded-tag px-1.5 text-meta font-medium whitespace-nowrap; background: color-mix(in srgb, currentColor 14%, transparent); }
+  .link { @apply text-blue underline-offset-3; } .link:hover { text-decoration: underline; }
+  .kbd { @apply inline-flex h-5 min-w-5 items-center justify-center rounded-tag border bg-hover px-1 text-meta text-muted; }
+
+  /* A finger needs 44; iOS zooms into a field with letters below 16. */
+  @media (pointer: coarse) {
+    .btn { @apply h-9 min-w-9; position: relative; } .btn::after { content: ""; position: absolute; inset: -4px; }
+    input.field, textarea.field { font-size: 16px; } input.field, button.field { @apply h-9; }
+    .menu-row { @apply min-h-10; }
+  }
+}
+
+@utility scroll-y { overflow-y: auto; overscroll-behavior: contain; }
+@keyframes spin { to { transform: rotate(360deg) } }
+@keyframes window-in { from { opacity: 0; transform: scale(.985) } }
+@keyframes fade-in { from { opacity: 0 } }
+@keyframes cover-in { from { transform: translateX(16px); opacity: 0 } }
+@utility spin { animation: spin .8s linear infinite; }
+@utility window-in { animation: window-in .15s ease-out; }
+@utility fade-in { animation: fade-in .15s ease-out; }
+@media (width < 64rem) { .cover-in { animation: cover-in .15s ease-out; } }
