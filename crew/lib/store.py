@@ -50,10 +50,24 @@ def keep_last(path):
         with contextlib.suppress(FileNotFoundError): os.unlink(tmp)
         os.link(path, tmp); os.replace(tmp, last_of(path))
 
-def save(path, data, indent=1):
+def text_of(data): return json.dumps(data, ensure_ascii=False)  # in one line: with indent, Python writes it five times slower
+
+def save(path, data, indent=None): write(path, json.dumps(data, indent=indent, ensure_ascii=False) + "\n" if indent else text_of(data))
+
+def write(path, text):
     tmp = f"{path}.{os.getpid()}.tmp"
-    with open(tmp, "w") as f: json.dump(data, f, indent=indent, ensure_ascii=False); f.write("\n" * (indent > 1))
+    with open(tmp, "w") as f: f.write(text)
     os.chmod(tmp, 0o600); os.replace(tmp, path)
+
+def raw(path):
+    try:
+        with open(path) as f: return f.read()
+    except OSError: return None
+
+def save_new(path, data):
+    """Only when it is not in the file already, so that the window does not draw the same again."""
+    text = text_of(data)
+    if raw(path) != text: write(path, text)
 
 CONFIG = f"{ROOT}/config.json"
 # What counts when config.json does not say it. Values of a company (sites, workspace) stand only in config.json. The form for all of it: SETTINGS.
@@ -70,13 +84,13 @@ def state():
     with open(LOCK, "w") as l:
         fcntl.flock(l, fcntl.LOCK_EX)
         s = load_kept(STATE, {"next": 1, "tasks": {}, "main": None, "mains": [], "outbox": []})
-        before = json.dumps(s, sort_keys=True)
+        before = text_of(s) if STATE in WARNED else raw(STATE)  # what crew writes reads back as the same text, so the file itself is what was there
         yield s
         follow.follow_sync(s)
-        if json.dumps(s, sort_keys=True) != before:
+        if (now := text_of(s)) != before:
             if STATE in WARNED: os.replace(STATE, f"{ROOT}/backup/broken-state-{time.strftime('%Y%m%d-%H%M%S')}.json")  # kept, to look at
             else: keep_last(STATE)
-            save(STATE, s); WARNED.pop(STATE, None); views.render(s)
+            write(STATE, now); WARNED.pop(STATE, None); views.render(s)
 
 def peek_state():
     return load_kept(STATE, {"next": 1, "tasks": {}, "main": None, "mains": [], "outbox": []})
@@ -96,6 +110,32 @@ def events_of(ids=None):
             if ids is None or e["task"] in ids: out.setdefault(e["task"], []).append(e)
     except FileNotFoundError: pass
     return out
+
+def last_events(since, room=2_000_000):
+    """The end of the journal: all since then, and at least so many bytes. Returns {task: events} and the time it starts at, 0 for all of it. Its cost stays the same however long the journal is."""
+    try: f = open(EVENTS, "rb")
+    except FileNotFoundError: return {}, 0
+    with f:
+        at, start = f.seek(0, 2), float("inf")
+        while at and start > since:
+            at = max(0, at - room); f.seek(at)
+            if at: f.readline()  # the rest of a line that began before
+            start = next((e["ts"] for l in f if (e := event_in(l))), float("inf")) if at else 0
+        f.seek(at); lines = f.read().splitlines()[bool(at):]
+    try: found = json.loads(b"[" + b",".join(l for l in lines if l.strip()) + b"]")
+    except ValueError: found = [e for l in lines if (e := event_in(l))]  # one line is damaged
+    out = {}
+    for e in found: out.setdefault(e["task"], []).append(e)
+    return out, start if at else 0
+
+def event_in(line):
+    try: e = json.loads(line); return e if isinstance(e, dict) and "task" in e and "ts" in e else None
+    except ValueError: return None
+
+def shorten(path, most=1_000_000, keep=200_000):
+    """A log that grew too long keeps its end. In place: the program that writes to it has it open."""
+    if os.path.getsize(path) <= most: return
+    with open(path, "r+b") as f: f.seek(-keep, 2); f.readline(); end = f.read(); f.seek(0); f.write(end); f.truncate()
 
 def from_panel():
     """The user's own words come from Herdr's panel, never from inside a terminal, where agents run."""

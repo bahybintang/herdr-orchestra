@@ -4,6 +4,13 @@ What changed for the people who use Herdr Orchestra. The on-call agent has [its 
 
 Update: `git pull`, then `./module install <name>` for each part you use. Each install prints how to go back.
 
+## 1.5.0, 1 January 2027
+
+- crew does less work for each change: about half at 100 tasks, a third at 3,000. The journal can grow for years without slowing it down, because only its end is read. A task from long ago loads its timeline when you open it.
+- The window no longer draws the same lists again when nothing in them changed.
+- The recorder's log keeps its last part when it passes 1 MB. Installs forget ways back that are older than 90 days, except the last five of each module. Your tasks, history and journal are never cut.
+- A Slack message that was deleted is no longer an error when PR requests are checked.
+
 ## 1.4.0, 1 January 2027
 
 - Slack, drafts and PR requests are modules now. An update of `crew` brings `slack` and `drafts` along when you used them, with your settings and without reading anything twice. Your Inbox, tasks and history stay as they are.
