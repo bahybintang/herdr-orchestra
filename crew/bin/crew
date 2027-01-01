@@ -1028,7 +1028,7 @@ def fetch(only, say=lambda name: None):
             if name != "slack" and got is not None:  # None: a module that brings nothing in the Inbox
                 if name in seen:
                     for x in got:
-                        if x["key"] not in seen[name]: add_item(s, name, x["title"], who=clean(x.get("who")), ask=clean(x.get("ask")), key=x["key"], links=[x["link"]] if x.get("link") else [])
+                        if x["key"] not in seen[name]: add_item(s, name, x["title"], who=clean(x.get("who")), ask=clean(x.get("ask")), key=x["key"], links=[x["link"]] if re.match(r"https?://", x.get("link") or "") else [])
                 keys = {x["key"] for x in got}; seen[name] = sorted(set(seen.get(name, [])) | keys)
                 for i in box.values():
                     if i["source"] == name and i["state"] == "open" and i["key"] not in keys: i.update(state="done elsewhere", ended=int(time.time()))
@@ -1460,11 +1460,10 @@ def cmd_tidy(a):
     for i, act, why, _ in rows: print(f"{i['id']:<4} {word[act]}: {i['title'][:70]}\n       {why}")
     print("Automatic start of a worker (pr_worker in config.json): " + ("on" if config().get("pr_worker") is True else "off"))
 
-PR_ASK = """Also please open an agent that continously monitor the inbox for PR approval request. The agent should approve them and close the message.
-The worker should add a checkmark emoji to the message once it approve"""
+PR_ASK = """Review the pull requests that teammates ask for in the Inbox. Approve the ones that are fine, add the check mark to the message and clear the item."""
 
 PR_BRIEF = """GOAL
-Handle this one batch of teammates' requests to review or approve pull requests, then report done. The recorder started you from a fixed template, because the user turned on `pr_worker`. The user asked for these approvals and check marks directly on 29 Dec 2026, which is the explicit word needed for them. `crew act` refuses agents; for this task use `gh`.
+Handle this one batch of teammates' requests to review or approve pull requests, then report done. The recorder started you from a fixed template, because the user switched on "Let workers approve PRs" in Settings (`pr_worker`). That switch is their word for the approvals and check marks below, within these limits, and for nothing else. `crew act` refuses agents; for this task use `gh`.
 
 THE BATCH
 {batch}
@@ -2014,8 +2013,8 @@ def cmd_ask(a):
     event(tid, "asked you", a.text, by="main"); print(f"{i['id']} is in the Inbox and next to the chat. Do not repeat it in the chat." + ("" if a.option else f" It has no ready answers: add them with `crew fill {tid} --option`.")); needs_line()
 
 def cmd_answer(a):
-    me = os.environ.get("HC_TERMINAL_ID")
-    if a.by == "you" and me and me != (peek_state()["main"] or {}).get("terminal"): die("Only the user's panel or the orchestrator can pass on the user's decision.")
+    me = os.environ.get("HC_TERMINAL_ID"); main = (peek_state()["main"] or {}).get("terminal")
+    if not (me and me == main) and by_agent(): die("Only the user's panel or the orchestrator can answer a worker.")
     if a.by == "main" and not a.why: die("--by main needs --why: which request, rule or file already answers it.")
     with state() as s: tid = find(s, a.task)["id"]
     ok, msg = answer(tid, a.text, a.by, a.why, a.now, a.board); print(f"{tid}: {msg}"); needs_line(); sys.exit(0 if ok else 1)

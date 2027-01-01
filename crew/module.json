@@ -3,7 +3,7 @@
  "files": {
   "bin/crew": "{crew}/bin/crew",
   "bin/claude_models.py": "{crew}/bin/claude_models.py",
-  "CLAUDE.md": "{crew}/CLAUDE.md"
+  "orchestrator.md": "{crew}/CLAUDE.md"
  },
  "once": {
   "config.example.json": "{crew}/config.json",

@@ -75,7 +75,7 @@ crew runs `cost` every minute. Standard input has the open tasks: `{"items": [{"
 
 ## Settings
 
-`read` prints a form as JSON: `{"rev": "…", "groups": [{"id", "title", "icon", "fields": [{"key", "label", "help", "type", "value", …}]}]}`. `modules/on-call/oncall_agent/settings.py` shows every type of field. A number with `range` (`[lowest, highest, step, unit, what stands before it, decimals]`) is a field with minus and plus; your `save` checks the same limits.
+`read` prints a form as JSON: `{"rev": "…", "groups": [{"id", "title", "icon", "fields": [{"key", "label", "help", "kind", "value", …}]}]}`. `modules/on-call/oncall_agent/settings.py` shows every type of field. A number with `range` (`[lowest, highest, step, unit, what stands before it, decimals]`) is a field with minus and plus; your `save` checks the same limits.
 
 `"with": "crew"` in `settings` puts the groups under crew's own heading.
 

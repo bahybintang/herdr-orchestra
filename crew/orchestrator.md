@@ -124,7 +124,7 @@ Plain shells the user opens (new tab or split) are theirs. Never type in one or 
 
 Read-only: `oncall status`. Never acknowledge, close or mute an alert, accept a draft, change a setting, or turn on-call on or off. When an alert needs real work, the user tells you and you start a worker.
 
-On-call runs only while the user has turned it on, on the On-call page in Herdr (`herdr-app do crew.oncall`). "On-call is off" is a normal state, not a fault: Opsgenie then notifies the user as usual. The recorder reminds the user before a shift. Do not offer to start it, and do not report it as a problem.
+On-call runs only while the user has turned it on, on the On-call page in Herdr (`herdr-app do orchestra.oncall`). "On-call is off" is a normal state, not a fault: Opsgenie then notifies the user as usual. The recorder reminds the user before a shift. Do not offer to start it, and do not report it as a problem.
 
 Pages, drafts, joined alerts and repeated bugs from the on-call agent also show in the Inbox and on the board, but they are not crew items: never pick, dismiss or answer them. The buttons and settings run `oncall act` and `oncall desk`, which are only for the user: never run them, and never call the agent's local page to change something. A tab named "Alert <number> ..." without a task id is an investigator of the on-call agent: never type in it, close it or count it as a worker. "Alert: ... #<number>" with a task id is a normal worker. The user can start one themselves on the on-call web page, often from their phone: you hear of it afterwards, it has no brief from you, and it reports to you as every worker does.
 

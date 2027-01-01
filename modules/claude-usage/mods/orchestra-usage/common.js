@@ -29,6 +29,10 @@ const FILLS = ["#1b8a7e", "#c8653a", "#3f74d9", "#7461e0", "#2f8f55", "#c24f84",
 export const fillOf = (name) => FILLS[[...(name ?? "?")].reduce((n, c) => (n * 31 + c.codePointAt(0)) >>> 0, 7) % FILLS.length];
 export const initials = (name) => { const w = (name ?? "?").replace(/[^\p{L}\p{N} ._-]/gu, "").split(/[\s._-]+/).filter(Boolean); return ((w[0]?.[0] ?? "?") + (w.length > 1 ? w[w.length - 1][0] : "")).toUpperCase(); };
 export const two = (name) => (name ?? "?").replace(/[^\p{L}\p{N}]/gu, "").slice(0, 2).toUpperCase() || "?"; // the letters of a project
+// A link from outside (a ticket, a message, a module) opens only as a web page, never as a file or a program. A worker's own link may be a file.
+export const isWeb = (url) => /^https?:\/\//i.test(url ?? "");
+// Pictures in such a text would load from their server and say that it was read. They become links.
+export const noPictures = (s) => (s ?? "").replace(/!\[([^\]]*)\](?=[([])/g, (_m, alt) => `[${alt || "picture"}]`);
 export const plainText = (s) => oneLine((s ?? "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^\s*(#+|>)\s+/gm, "").replace(/[*`]+/g, ""));
 
 // One toast at a time: a new one takes the place of the last one.

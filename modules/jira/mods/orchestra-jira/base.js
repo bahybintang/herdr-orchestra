@@ -3,7 +3,7 @@ import { View, div } from "gpui-kit";
 import { h_flex, v_flex, InputState, ScrollHandle, TextView } from "gpui-base";
 import { closeOverlay, exec, home, notify, props, settings } from "herdr";
 import { SIZE, area, bare, button, composer, field, heading, icon, menu, note, searchField, select, sendButton, text, under } from "./ui.js";
-import { fillOf, initials, oneLine } from "./common.js";
+import { fillOf, initials, noPictures, oneLine } from "./common.js";
 
 export class Base extends View {
   init(_props, _cx) {
@@ -102,7 +102,7 @@ export class Base extends View {
   // Formatted text. The id follows the text, so another item never shows the last one's.
   md(t, id, text, size = SIZE.body) {
     return div().w_full().flex_none().text_size(size).line_height(`${Math.round(size * 1.55)}px`).text_color(t.foreground)
-      .child(TextView.markdown(`${id}-${text.length}`, text).raw_html(false).selectable(true));
+      .child(TextView.markdown(`${id}-${text.length}`, noPictures(text)).raw_html(false).selectable(true));
   }
   avatar(name, size = 28, fill) {
     return h_flex().size(size).flex_none().rounded_full().bg(fill ?? fillOf(name)).items_center().justify_center().text_size(size * 0.38).font_semibold().text_color("#ffffff").child(initials(name));

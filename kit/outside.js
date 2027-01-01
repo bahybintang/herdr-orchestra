@@ -6,7 +6,7 @@ import { h_flex, v_flex, InputState, TextareaState, Textarea } from "gpui-base";
 import { appHome, checking, exec, home, layout, nextCommand, notify, openOverlay, props, readTextFile, run, setShared, shared, theme, watchFolder, window } from "herdr";
 import { Forms } from "./forms.js";
 import { EDGE, WIDEST, button, composer, empty, group, icon, loading, note, parts, sendButton, spinner, tabs, tag, text, under } from "./ui.js";
-import { clock, cut, day, find, oneLine } from "./common.js";
+import { clock, cut, day, find, isWeb, oneLine } from "./common.js";
 
 const EVERY = 300, LIMIT = 110; // seconds: how old the list gets before the page reads by itself, and after how long a read without an end is dead (the program stops itself after 100)
 const OPEN = []; // its settings windows that are open: Escape is for them
@@ -134,7 +134,7 @@ export class Outside extends Forms {
     const opts = this.crew ? this.choices(r) : [], f = this.more(r), me = this.me, tab = this.viewOf(r), facts = [...(r.facts ?? []), ...(f?.facts ?? [])];
     const body = f.md === undefined && f.loading ? loading(t, me.thing) : f.md === undefined && f.error ? text(t, `Could not load the text. ${cut(f.error, 160)}`, "body", "blocked") : this.body(t, r, f, tab);
     return v_flex().flex_1().min_h(0).w_full()
-      .child(this.itemHead(t, r, r.title, r.from, r.url ? [button(t, "open-url", `Open in ${me.system}`, () => exec("open", [r.url]), { icon: "external-link", small: true })] : [], this.picOf(t, r)))
+      .child(this.itemHead(t, r, r.title, r.from, isWeb(r.url) ? [button(t, "open-url", `Open in ${me.system}`, () => exec("open", [r.url]), { icon: "external-link", small: true })] : [], this.picOf(t, r)))
       .child(v_flex().id(`detail-${r.id}`).flex_1().min_h(0).w_full().overflow_y_scrollbar().child(v_flex().w_full().max_w(WIDEST + 2 * EDGE).px(EDGE).pt(4).pb(20).gap(16)
         .when(facts.length > 0, (el) => el.child(h_flex().w_full().flex_none().flex_wrap().gap(24).children(facts.map(([k, v]) => v_flex().flex_none().gap(1).child(text(t, k, "small", "muted")).child(text(t, v, "body", /failed|requested/i.test(v) ? "blocked" : /passed|Approved/.test(v) ? "ansi2" : "foreground"))))))
         .child(parts(t, "v", this.tabsFor(r, f), tab, (id) => { this.view_[r.id] = id; }))
