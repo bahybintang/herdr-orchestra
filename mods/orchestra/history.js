@@ -1,6 +1,7 @@
 // History: when agents ran on a day, and every task by the day it ended. A task opens at the right, like everything else.
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
+import { exec, home } from "herdr";
 import { Refresh } from "./refresh.js";
 import { EDGE, R, WIDEST, button, icon, letters, tag, text as says } from "./ui.js";
 import { clock, crew, money, plainText, day, go, hour2, hue, lasted, midnight, oneLine, two } from "./util.js";
@@ -40,14 +41,22 @@ export class History extends Refresh {
     return rows;
   }
 
+  // view/history.json has older tasks in short. The rest is read when one is opened.
+  whole(x) {
+    this.full ??= {}; if (!x.light || this.full[x.id]) return { ...x, ...this.full[x.id] };
+    this.full[x.id] = { note: "Loading" };
+    this.loads.push(async () => { let d; try { const r = await exec(`${home()}/.crew/bin/crew`, ["show", "--json", x.id], { timeout: 30000 }); d = r.code ? null : JSON.parse(r.stdout); } catch (_e) { d = null; } this.full[x.id] = d ?? { note: "The rest could not be read. It is in crew's own files: crew show " + x.id }; });
+    return { ...x, ...this.full[x.id] };
+  }
+
   historyDetail(t, r) {
-    const { x, m } = r, page = (head, title, acts, ...body) => v_flex().size_full().child(head).child(v_flex().id(`h-${r.id}`).flex_1().min_h(0).w_full().overflow_y_scrollbar().child(v_flex().w_full().max_w(WIDEST + 2 * EDGE).px(EDGE).py(18).gap(18).child(says(t, title, "title").w_full().font_semibold()).child(h_flex().gap(8).children(acts)).children(body.flat().filter(Boolean))));
+    const m = r.m, x = r.x && this.whole(r.x), page = (head, title, acts, ...body) => v_flex().size_full().child(head).child(v_flex().id(`h-${r.id}`).flex_1().min_h(0).w_full().overflow_y_scrollbar().child(v_flex().w_full().max_w(WIDEST + 2 * EDGE).px(EDGE).py(18).gap(18).child(says(t, title, "title").w_full().font_semibold()).child(h_flex().gap(8).children(acts)).children(body.flat().filter(Boolean))));
     if (m) return page(this.panelHead(t, r, [icon(t, "diamond", 16, "accent"), says(t, "Orchestrator", "small", "muted")]), `${day(m.started)}, ${r.title}`, m.ended ? [this.button(t, `m-${m.session}`, "Reopen", (cx) => { crew(["resume", m.session], cx, "Reopen"); this.leave("crew-home"); }, true)] : [], m.ended && this.say(t, "It opens again with its whole text, next to the chat that runs now.", "muted"));
     const live = x.state !== "closed", cost = this.costs?.tasks?.[x.id], fact = (k, v) => v_flex().flex_none().gap(1).child(says(t, k, "small", "muted")).child(says(t, v)), text = (name, s) => this.section(t, name, this.md(t, `fld-${name}-${x.id}`, s));
     return page(this.panelHead(t, r, [letters(t, two(x.customer), hue(t, x.customer)), says(t, x.customer, "small", "muted").min_w(0).truncate(), live && tag(t, "Open", "ansi2")]), x.title,
       [this.button(t, `r-${x.id}`, live ? "Open its tab" : "Reopen", (cx) => { if (live) { this.leave("crew-worker"); go(x); return; } crew(["resume", x.id, "--focus"], cx, "Reopen"); this.leave("crew-worker"); }, true)],
       h_flex().w_full().flex_wrap().gap(24).children([fact("Task", x.id), fact("Started", `${day(x.created)} ${clock(x.created)}`), x.ended && fact("Closed", `${day(x.ended)} ${clock(x.ended)}`), cost !== undefined && fact("Cost", money(cost))].filter(Boolean)),
-      text("You asked", x.ask || "Not recorded"), x.outcome && text("Result", x.outcome),
+      x.note && this.say(t, x.note, "muted"), text("You asked", x.ask || "Not recorded"), x.outcome && text("Result", x.outcome),
       (x.decisions ?? []).map((d, n) => this.section(t, d.by === "you" ? "You decided" : "Orchestrator decided", this.md(t, `dec-${x.id}-${n}`, `${d.q ? `${d.q}\n\n` : ""}${d.a}${d.why ? `\n\nWhy: ${d.why}` : ""}`))),
       x.links?.length > 0 && this.section(t, "Links", ...x.links.map((l, i) => this.link(t, `l-${x.id}-${i}`, l))),
       x.events?.length > 0 && this.section(t, "What happened", ...x.events.slice(-12).map((e) => h_flex().w_full().gap(10).items_start().child(says(t, clock(e.ts), "small", "dim").w(40).flex_none()).child(says(t, `${e.kind}${e.by ? ` (${e.by})` : ""}${e.text ? `: ${oneLine(e.text).slice(0, 180)}` : ""}`, "small", "muted").flex_1().min_w(0)))));

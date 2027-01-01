@@ -3,7 +3,7 @@
 // panel (the head of Files and Changes), start (in the place of the chat until the first one runs), pane (under each terminal of a tab), foot (the icons at the sidebar's bottom), page (the pages). As a window: settings. As a menu: menu.
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { checking, focused, layout, layoutOptions, nextCommand, openOverlay, panes, props, readTextFile, run, setShared, settings, shared, spaces, theme, window } from "herdr";
+import { checking, focused, home, layout, layoutOptions, nextCommand, openOverlay, panes, props, readTextFile, run, setShared, settings, shared, spaces, theme, window } from "herdr";
 import { SETTINGS, followPages, pageOf, pages } from "./pages.js";
 import { setUp, whenThere } from "./setup.js";
 import { Sheet } from "./sheet.js";
@@ -37,6 +37,7 @@ export default class Crew extends Sheet {
     if (this.role !== "pane") followFeeds(cx, (d) => { this.feeds = d; });
     this.reload = follow(cx, this.role === "board" ? ["board", "sources", "history", "costs"] : this.role === "foot" ? ["board", "sources"] : ["board"], (n, d) => { if (n === "board") this.data = d; else if (n === "sources") this.src = { ...this.src, ...d }; else if (n === "history") this.past = d; else this.costs = d; });
     if (this.role === "foot") { const read = async (cx) => { const p = pages().find((p) => p.rows?.limits); let l = null; if (p) try { l = JSON.parse(await readTextFile(path(p.rows.file))).limits; } catch (_e) { /* not read yet */ } this.plan = l; cx.notify(); }; cx.spawn(read); cx.timer.every(3000, (cx) => cx.spawn(read)); } // a loop with cx.sleep stopped for good when the first read had no page to wait for: a new setup
+    if (this.role === "foot") { const look = async (cx) => { let d = null; try { d = JSON.parse(await readTextFile(`${home()}/.crew/.recorder`)); } catch (_e) { /* an older recorder, or it writes just now */ } const late = Boolean(d?.at) && Date.now() / 1000 - d.at > 120, was = this.late; this.late = late; this.ill = late && was ? { at: d.at, why: d.bad } : !late && d?.bad ? { why: d.bad } : null; cx.notify(); }; cx.spawn(look); cx.timer.every(20000, (cx) => cx.spawn(look)); } // late twice in a row: after sleep the recorder needs a moment
     // Keys reach what is on screen. The top bar always is, so it alone listens.
     if (this.role === "top") followPages(cx);
     if (this.role === "top") cx.spawn(async (cx) => {
@@ -132,6 +133,13 @@ export default class Crew extends Sheet {
   }
 
   // ---- the sidebar's bottom: the limits in one line, and the fixed place of every page. On a page the line is the way back.
+  // In the place of the limits when crew's recorder stopped or a file of it is broken: without this, all would look quiet.
+  illLine(t, slim) {
+    const { at, why } = this.ill, title = at ? `crew has not followed your work since ${clock(at)}` : why, tip = at && why ? `${title}. ${why}` : title, again = (cx) => crew(["restart"], cx, "Start crew again", "crew starts again");
+    if (slim) return button(t, "ill", "", again, { icon: "circle-alert", kind: "quiet", tip: `${tip}. Click to start it again.` });
+    return h_flex().id("ill").h(32).px(10).gap(8).items_center().rounded(R.row).bg(`${t.blocked}1f`).tooltip(tip).child(icon(t, "circle-alert", 14, "blocked")).child(text(t, at ? `Not followed since ${clock(at)}` : why, "small").flex_1().min_w(0).truncate()).when(Boolean(at), (el) => el.child(button(t, "ill-go", "Start again", again, { small: true })));
+  }
+
   foot(t) {
     const page = pageAt(), up = nextUp(this.data).n + waiting(this.feeds), meter = pages().find((p) => p.rows?.limits), plan = (meter && this.plan) ?? [], get = (n) => plan.find((u) => u.name === n), all = [["5h", get("5h")], ["Week", get("Week")]].filter(([, u]) => u), tone = (n) => n >= 90 ? "blocked" : n >= 75 ? "working" : "muted";
     const pic = ({ title: name, icon: pic_ }, tip, sign) => button(t, `go-${name}`, "", () => sheet(name), { icon: pic_, kind: "quiet", tip: tip ?? name, name: tip ?? name, on: page === name }).relative().when(Boolean(sign), (el) => el.child(sign));
@@ -143,7 +151,7 @@ export default class Crew extends Sheet {
     const line = page ? h_flex().id("back").h(32).px(10).gap(8).items_center().rounded(R.row).cursor_pointer().text_color(t.muted).hover((s) => s.bg(t.hover)).on_click(() => back()).role("button").child(icon(t, "arrow-left", 16)).child(text(t, "Back", "body", "muted").font_medium()).child(div().flex_1()).child(text(t, "Esc", "small", "dim"))
       : !meter ? div().h(32) : h_flex().id("limits").h(32).px(10).gap(10).items_center().rounded(R.row).cursor_pointer().hover((s) => s.bg(t.hover)).on_click(() => sheet(meter.title)).tooltip("Claude's limits. Click for usage and cost").role("button").child(text(t, "Claude", "small", "muted").flex_1()).children(all.length ? all.map(([n, u]) => h_flex().flex_none().gap(4).child(text(t, n, "small", "dim")).child(text(t, `${u.used}%`, "small", tone(u.used)).font_medium())) : [text(t, this.src.errors?.[meter.id] ? "Not known" : "Loading", "small", "dim")]);
     fitFoot(); const slim = narrow(), most = Math.max(0, ...all.map(([, u]) => u.used)), short = page ? button(t, "back", "", () => back(), { icon: "arrow-left", kind: "quiet", tip: "Back (Esc)" }) : !meter ? div().h(28) : h_flex().id("limits").h(28).items_center().cursor_pointer().tooltip("Claude's limits. Click for usage and cost").on_click(() => sheet(meter.title)).child(text(t, all.length ? `${most}%` : "–", "small", tone(most)).font_medium());
-    return v_flex().size_full().px(8).pb(8).justify_end().gap(2).bg(t.chrome).when(slim, (el) => el.items_center()).child(slim ? short : line)
+    return v_flex().size_full().px(8).pb(8).justify_end().gap(2).bg(t.chrome).when(slim, (el) => el.items_center()).child(this.ill && !page ? this.illLine(t, slim) : slim ? short : line)
       .child((slim ? v_flex().items_center().gap(2) : h_flex().w_full().justify_between()).children([...pages().filter((p) => p.title === SETTINGS), ...pages().filter((p) => p.title !== SETTINGS)].map((p) => pic(p, ...(signs[p.id] ?? [])))));
   }
 

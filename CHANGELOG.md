@@ -4,6 +4,13 @@ What changed for the people who use Herdr Orchestra. The on-call agent has [its 
 
 Update: `git pull`, then `./module install <name>` for each part you use. Each install prints how to go back.
 
+## 1.0.3, 1 January 2027
+
+- When crew's recorder stops, the line above the icons says since when your work is not followed, with a button to start it again. `crew restart` does the same, and `crew status` says what is wrong.
+- A task whose start was cut off starts once more, and you hear of it when that fails too. Before, it could stay without a tab and without a word.
+- A damaged `state.json` or a typo in `config.json` no longer stops crew. It goes on with the last good version and names the file.
+- History shows every task, not only the newest. Older ones load their full text when you open them.
+
 ## 1.0.2, 1 January 2027
 
 On-call:

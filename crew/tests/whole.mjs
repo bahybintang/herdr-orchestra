@@ -44,6 +44,8 @@ try {
   press(face(v), "go-Usage"); is("its icon again closes it", [opened.length, closed.at(-1), store["crew.window"]], [1, "o1", null]); press(face(v), "go-Usage"); press(face(v), "go-Settings"); is("another window takes its place", [closed.at(-1), opened.at(-1).props.role], ["o2", "settings"]);
   v = make("foot"); v.plan = [{ name: "5h", used: 31 }, { name: "Week", used: 91 }]; is("the line above the icons has the limits", text(find(face(v), "limits")), "Claude | 5h | 31% | Week | 91%"); store["crew.pages"] = PAGES.filter((p) => p.id !== "usage"); is("without the module there is no such line", Boolean(find(face(v), "limits")), false);
   v = make("foot"); store["crew.pages"] = PAGES.filter((p) => !["oncall", "jira"].includes(p.id)); is("a module that is off has no icon", all(face(v)).map((n) => n.id).filter((x) => /^go-/.test(x ?? "")), ["go-Settings", "go-Inbox", "go-PRs", "go-History", "go-Usage"]);
+  v = make("foot"); v.ill = { at: clock / 1000 - 600, why: null }; const seen0 = text(face(v)); is("a stopped recorder is said, with a button", [seen0.includes("Not followed since"), Boolean(find(face(v), "ill-go")), Boolean(find(face(v), "limits"))], [true, true, false]);
+  v = make("foot"); v.ill = { why: "config.json cannot be read" }; is("a broken file too", text(face(v)).includes("config.json cannot be read"), true);
   v = make("search"); store["crew.pages"] = PAGES.filter((p) => p.id !== "oncall"); v.search.input.set_value("vpn"); is("and the search does not offer its page", v.finds().map((r) => r.id), []);
   v = make("foot"); node("crew-body").active = "crew-page"; store["crew.page"] = { page: "PRs", at: clock }; is("on a page the line above the icons is the way back", Boolean(find(face(v), "back")), true);
 
