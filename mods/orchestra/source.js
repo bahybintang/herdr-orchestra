@@ -8,24 +8,27 @@ import { oneLine, plainText } from "./util.js";
 export const SOURCES = {
   session: ["Follow-up", "Follow-ups from your sessions", "accent", (n) => `${n} follow-up${n === 1 ? "" : "s"} from your sessions`, "Follow-ups"],
   slack: ["Slack", "Slack", "ansi5", (n) => `${n} from Slack`],
-  jira: ["Jira", "Jira", "ansi6", (n) => `${n} from Jira`],
   note: ["Your note", "Your own notes", "working", (n) => `${n} of your own notes`, , "Notes"],
+  other: Object.assign(["Module", "From a module that is off", "muted", (n) => `${n} from a module that is off`, , "Other"], { mark: "mods/orchestra/icons/layers.svg" }),
 };
 export const typeName = (s) => SOURCES[s][5] ?? SOURCES[s][4] ?? SOURCES[s][1];
 export const ORDER = Object.keys(SOURCES);
-// A module with a feed is a source too, after the follow-ups. It comes and goes with the module.
+// A module with a feed is a source too, after the follow-ups, and so is one whose rows go in the Inbox, before the notes. It comes and goes with the module.
 export function moduleSources() {
-  const now = pages().filter((p) => p.feed);
+  const now = pages().filter((p) => p.feed || p.rows?.inbox);
   for (const s of ORDER.filter((s) => SOURCES[s].of && !now.some((p) => p.id === s))) { delete SOURCES[s]; ORDER.splice(ORDER.indexOf(s), 1); }
-  for (const p of now) { if (!SOURCES[p.id]) ORDER.splice(1, 0, p.id); SOURCES[p.id] = Object.assign([p.title, p.title, p.tone ?? "blocked", (n) => `${n} from ${p.title}`], { of: p }); }
+  for (const p of now) { if (!SOURCES[p.id]) ORDER.splice(p.feed ? 1 : ORDER.indexOf("note"), 0, p.id); SOURCES[p.id] = Object.assign([p.title, p.title, p.tone ?? "blocked", (n) => `${n} from ${p.title}`], { of: p }); }
 }
-const known = (s) => SOURCES[s] ? s : "session";
-export const originOf = (i) => i.kind ? known(i.oncall && "oncall") : SOURCES[i.source] ? i.source : "note";
-export const sourceOf = (r) => r.e ? r.of.id : r.f || r.i ? originOf(r.f ?? r.i) : r.l ? known(r.l.oncall && "oncall") : "session";
+// The page of the module that an open point is from. `oncall` holds the module's own key; the name is from when only on-call had one.
+export const pageFor = (x) => x.oncall ? pages().find((p) => p.id === (x.page ?? "oncall")) : null;
+const known = (s) => SOURCES[s] ? s : "session", from = (x) => known(x.oncall && (x.page ?? "oncall"));
+export const originOf = (i) => i.kind ? from(i) : SOURCES[i.source] ? i.source : i.source ? "other" : "note";
+export const sourceOf = (r) => r.e ? r.of.id : r.f || r.i ? originOf(r.f ?? r.i) : r.l ? from(r.l) : "session";
 export const bySource = (list, of) => [...list].sort((a, b) => ORDER.indexOf(of(a)) - ORDER.indexOf(of(b))); // keeps the order inside a source
 
+const picture = (src) => { const { of, mark } = SOURCES[src]; return of ? of.mark ?? `mods/orchestra/icons/${of.icon}.svg` : mark ?? `mods/orchestra/src-${src}.svg`; };
 export const mark = (t, src, size = 28) => h_flex().size(size).flex_none().rounded(Math.round(size * 0.26)).items_center().justify_center().bg(t[SOURCES[src][2]])
-  .child(svg(SOURCES[src].of?.mark ?? `mods/orchestra/src-${src}.svg`).size(Math.round(size * 0.6)).text_color(t.background));
+  .child(svg(picture(src)).size(Math.round(size * 0.6)).text_color(t.background));
 export const word = (t, src, size = 11.5, label) => div().flex_none().text_size(size).font_semibold().text_color(t[SOURCES[src][2]]).child(label ?? SOURCES[src][0]);
 
 // What a person wrote, in their own words: the part that asks when `crew` marked one, else the message. Never a rewritten one.

@@ -18,6 +18,7 @@
   }
  ],
  "crew": {
+  "version": 1,
   "pages": [
    {
     "id": "jira",
@@ -59,7 +60,19 @@
      "file": "~/.local/share/herdr-modules/jira/rows.json",
      "inbox": true
     },
-    "seek": "tickets"
+    "seek": "tickets",
+    "tone": "ansi6",
+    "mark": "mods/orchestra-jira/mark.svg",
+    "choices": [
+     [
+      "Start a worker: investigate only",
+      "Start a worker on this ticket: investigate only, change nothing and do not write to Jira."
+     ],
+     [
+      "Start a worker: up to a pull request",
+      "Start a worker on this ticket: up to an open pull request. Do not merge, deploy or write to Jira."
+     ]
+    ]
    }
   ]
  }

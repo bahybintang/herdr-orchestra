@@ -19,7 +19,7 @@ class T(unittest.TestCase):
     def test_a_page_of_its_own_gets_a_block_and_loses_it(self):
         self.c.LAYOUT = f"{self.d}/layout.json"; self.c.save(self.c.LAYOUT, self.LAYOUT); body = lambda: self.c.load(self.c.LAYOUT, {})["children"][0]
         self.c.place_pages(); self.assertEqual(len(body()["children"]), 2)  # no pages at all is a read that failed
-        self.mod("a", {"pages": [{"id": "inbox", "title": "Inbox", "icon": "x"}]}); self.mod("m", {"pages": [{"id": "x", "title": "X", "icon": "x", "own": True}]})
+        self.mod("orchestra", {"pages": [{"id": "inbox", "title": "Inbox", "icon": "x"}]}); self.mod("m", {"pages": [{"id": "x", "title": "X", "icon": "x", "own": True}]})
         self.c.place_pages(); self.assertEqual(body()["children"][-1], {"id": "page-x", "type": "block", "content": {"mod": "m"}}); was = os.stat(self.c.LAYOUT).st_mtime_ns; self.c.place_pages(); self.assertEqual(os.stat(self.c.LAYOUT).st_mtime_ns, was)
         os.remove(f"{self.d}/mods/m/mod.json"); self.c.place_pages(); self.assertEqual(([c["id"] for c in body()["children"]], body()["active"]), (["crew-home", "crew-page"], "crew-home"))
     def test_a_module_that_goes_loses_its_page_first(self):
@@ -30,8 +30,20 @@ class T(unittest.TestCase):
     def test_a_bad_command_or_id_is_left_out(self):
         self.mod("m", {"pages": [{"id": "../x", "title": "X", "icon": "x"}, {"id": "y", "title": "Y", "icon": "x", "act": "rm -rf", "points": ["a", 1], "feed": "f", "settings": {"read": ["a"]}, "status": ["a", "b"]}]}); p = self.c.pages()
         self.assertEqual([(x["id"], "act" in x, "points" in x, "feed" in x, "settings" in x, x["status"]) for x in p], [("y", False, False, False, False, ["a", "b"])])
+    def test_what_is_wrong_in_a_module_is_named_and_the_others_go_on(self):
+        import contextlib, io; ok = {"id": "x", "title": "X", "icon": "x"}
+        self.mod("good", {"version": 1, "pages": [{**ok, "rows": {"file": f"{self.d}/rows.json"}}]}); self.mod("newer", {"version": 9, "pages": [{**ok, "id": "n"}]}); self.mod("same", {"pages": [ok]}); self.mod("taken", {"pages": [{**ok, "id": "board"}]}); self.mod("typo", '{"crew": '); self.mod("key", {"pages": [{**ok, "id": "k", "feeed": 1, "act": "rm"}]})
+        ps, bad = self.c.read_pages(); self.assertEqual([p["id"] for p in ps], ["x", "k"]); self.assertEqual(set(bad), {"newer", "same", "taken", "typo", "key"}); self.assertIn("update crew", bad["newer"][0]); self.assertEqual(len(bad["key"]), 2)
+        with open(f"{self.d}/rows.json", "w") as f: json.dump({"open": [{"key": "A-1"}]}, f)
+        with contextlib.redirect_stdout(io.StringIO()) as o: self.c.cmd_status(None); self.c.cmd_look(argparse.Namespace(page="x", do="list", ref=None)) if "ask" in ps[0] else None
+        self.assertIn("! Module good: its rows: open 1: title is missing", o.getvalue()); self.assertIn("! Module typo: mod.json cannot be read", o.getvalue())
+    def test_open_points_of_two_modules_stay_apart(self):
+        page = lambda i, **k: {"id": i, "title": i.title(), "icon": "x", "feed": {"file": f"{self.d}/{i}.json"}, **k}; self.mod("a", {"pages": [page("oncall", left="Your shift")]}); self.mod("b", {"pages": [page("garden")]}); os.makedirs(f"{self.d}/journal", exist_ok=True)
+        for i in ("oncall", "garden"):
+            with open(f"{self.d}/{i}.json", "w") as f: json.dump({"points": [{"key": "1", "text": f"One of {i}"}, {"key": "2", "text": f"Two of {i}"}]}, f)
+        self.c.feed_points(); got = {(i["page"], i["title"]) for i in self.c.peek_state()["inbox"].values()}; self.assertEqual(got, {("oncall", "Your shift left these open: 2 open points"), ("garden", "Garden left these open: 2 open points")})
     def test_open_says_what_is_off(self):
-        self.mod("a", {"pages": [{"id": "inbox", "title": "Inbox", "icon": "x"}]}); ran = []; self.c.sh = lambda *a, **k: ran.append(a) or argparse.Namespace(returncode=0, stdout="", stderr="")
+        self.mod("orchestra", {"pages": [{"id": "inbox", "title": "Inbox", "icon": "x"}]}); ran = []; self.c.sh = lambda *a, **k: ran.append(a) or argparse.Namespace(returncode=0, stdout="", stderr="")
         self.c.cmd_open(argparse.Namespace(page="inbox")); self.assertEqual(ran, [("herdr-app", "do", "orchestra.inbox")])
         with self.assertRaises(SystemExit): self.c.cmd_open(argparse.Namespace(page="jira"))
         self.assertEqual(len(ran), 1)

@@ -23,7 +23,7 @@ A mod tells crew about its pages in its own `mod.json`. Herdr ignores the block,
 ```json
 {
   "title": "Weather",
-  "crew": { "pages": [{
+  "crew": { "version": 1, "pages": [{
     "id": "weather", "title": "Weather", "icon": "cloud", "order": 60, "words": "rain sun",
     "own": true,
     "feed": { "file": "~/.weather/feed.json" },
@@ -33,19 +33,23 @@ A mod tells crew about its pages in its own `mod.json`. Herdr ignores the block,
 }
 ```
 
+`version` is the version of what stands here. Without it, it is 1. crew leaves out a module that is made for a later one and says so. `kit/contract.py` has the exact rules: crew reads with it, and `./module check <name>` checks a module with it. A key that is wrong or not known is left out, the rest of the page goes on, and `crew pages` and `crew status` name it.
+
 | Key | Meaning |
 |---|---|
-| `id`, `title`, `icon` | needed. The id has small letters, digits and `-`. The icon is the name of a picture in crew's `icons/` |
+| `id`, `title`, `icon` | needed. The id has small letters, digits and `-`, and is not a command of crew such as `search` or `board`. The icon is the name of a picture in crew's `icons/` |
 | `order`, `words` | place among the icons (crew's own are 10 to 70), and more words that Search finds it by |
 | `own` | the mod draws the page itself. crew puts it in the main area. Its `mod.open` must also work, for a Herdr without crew |
-| `tone`, `mark` | colour and picture of its items in the Inbox |
+| `tone`, `mark` | colour and picture of its items in the Inbox. Without `mark` it is the icon |
+| `choices` | ready answers under its items from `rows`: `[["Start a worker", "Start a worker on this ticket."]]`, the button and what the orchestrator then gets |
+| `left` | who left its open points (`points` in the feed), such as "Your shift". Without it, the title |
 | `feed` | what waits for the user: [feed.md](feed.md) |
 | `act` | the command behind the buttons of the feed. It must refuse to run for an agent |
 | `settings` | its part of the Settings window, see below |
 | `points` | a command that gets the key of an open point that the user marked as done |
 | `read` | a command that reads the other system now and keeps the result. crew runs it every few minutes, with Slack and the limits; `--fresh` means: after a change, so do not reuse a read that runs. Exit code 1 and one line when it fails |
 | `rows` | `{"file": "…", "inbox": true}`: what that read found, for Search and the Inbox, see below |
-| `ask` | a command for the orchestrator. It gets `list` or `show <id>` and prints text |
+| `ask` | a command for the orchestrator. It gets `list` or `show -- <id>` and prints text. The orchestrator runs it with `crew look <id of the page>` |
 | `new`, `seek` | the name of the action that makes a new one ("New ticket"), and the word for its rows in the hint of Search ("tickets") |
 | `window` | true: the page opens as a window of the mod over everything. It gets `props()`: `held`, a name in the shared state to empty when it closes, and `after`, what to open after Escape. `modules/claude-usage` does both |
 | `cost` | a command that works out what chats cost, see below |
@@ -65,6 +69,8 @@ A module that lists things from another system writes them in the file of `rows`
 
 `brief` is for the orchestrator's first message. Search shows `find`; a click opens the page, which gets `{"page": "<title>", "more": {"show": "<id>"}}` in Herdr's shared state `crew.page`. With `"inbox": true`, a new key in `open` becomes an item in the Inbox, and the item leaves when the key is gone. What is there at the first read is no news.
 
+`more` can also have `add` (open the field for a new one) or `end` (an open point of the feed, for the item that it was about).
+
 `kit/outside.py` and `kit/outside.js` have all of this for a list of things in another system: the files, one read at a time, the page, the conversation, and two clicks for each write. `modules/jira` is the short example.
 
 `"limits": [{"name": "5h", "used": 31, "resets": "3pm"}]` in the file, and `"limits": true` in `rows`, give the line with Claude's limits above crew's icons.
@@ -77,9 +83,22 @@ crew runs `cost` every minute. Standard input has the open tasks: `{"items": [{"
 
 `read` prints a form as JSON: `{"rev": "…", "groups": [{"id", "title", "icon", "fields": [{"key", "label", "help", "kind", "value", …}]}]}`. `modules/on-call/oncall_agent/settings.py` shows every type of field. A number with `range` (`[lowest, highest, step, unit, what stands before it, decimals]`) is a field with minus and plus; your `save` checks the same limits.
 
+`"stuck": ["why", tone]` in the form means that nothing can be saved now; the window asks again after 10 seconds.
+
 `"with": "crew"` in `settings` puts the groups under crew's own heading.
 
 `save` gets `--text=<JSON>` with `group`, `values`, `was` (the values on screen before) and `rev`. It checks everything itself and saves all or nothing. Exit code 0 means saved; otherwise the text it printed is shown to the user.
+
+## What a page shares with crew
+
+Only needed by a module that does not use `kit/page.js`, which has all of it.
+
+| Name | Meaning |
+|---|---|
+| `page-<id>` | the block of a page with `own` in the layout. crew puts it there and takes it away |
+| `crew.page` in Herdr's shared state | `{"page", "more", "at"}`: the page that is open, and what it was asked to show |
+| `crew.keys` in the shared state | changes when a window closed, so the page takes the keys back |
+| `orchestra.back` | the command that goes back to where the page was opened from |
 
 ## Rules
 

@@ -64,6 +64,7 @@
   }
  ],
  "crew": {
+  "version": 1,
   "pages": [
    {
     "id": "inbox",

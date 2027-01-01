@@ -3,6 +3,7 @@
  "files": {
   "bin/crew": "{crew}/bin/crew",
   "bin/claude_models.py": "{crew}/bin/claude_models.py",
+  "bin/contract.py": "{crew}/bin/contract.py",
   "orchestrator.md": "{crew}/CLAUDE.md"
  },
  "once": {

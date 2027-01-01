@@ -2,7 +2,10 @@
 """crew: one orchestrator, many workers, in Herdr. State in ~/.crew. See `crew help`."""
 import argparse, contextlib, datetime as dt, fcntl, glob, importlib.util, json, os, re, signal, subprocess, sys, time, uuid
 
-_spec = importlib.util.spec_from_file_location("claude_models", os.path.join(os.path.dirname(os.path.realpath(__file__)), "claude_models.py")); models = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(models)  # beside this file; -I does not look there
+def beside(name):
+    """A file next to this one: -I does not look there."""
+    spec = importlib.util.spec_from_file_location(name, os.path.join(os.path.dirname(os.path.realpath(__file__)), f"{name}.py")); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); return m
+models, contract = beside("claude_models"), beside("contract")
 
 HOME = os.path.expanduser("~")
 ROOT = os.environ.get("CREW_HOME") or f"{HOME}/.crew"
@@ -561,9 +564,10 @@ def ask_module(page, *args):
     r = program([*p["ask"], *(x for x in args if x)]); print(r.stdout.rstrip()) if r.stdout.strip() else None
     if r.returncode: die((r.stderr or "It did not work.").strip()[:400])
 
+def cmd_look(a): ask_module(a.page, a.do, "--" if a.ref else None, a.ref)
 def cmd_prs(a): ask_module("prs", "list", a.mine and "--mine", a.old and "--old", a.search and f"--search={a.search}")
 def cmd_jira(a): ask_module("jira", "list", a.search and f"--search={a.search}")
-def cmd_detail(a): ask_module({"jira": "jira"}.get(a.kind, "prs"), "diff" if a.kind == "diff" else "show", a.account and f"--account={a.account}", a.json and "--json", "--", a.ref)
+def cmd_detail(a): ask_module("jira" if a.kind == "jira" else "prs", "diff" if a.kind == "diff" else "show", a.account and f"--account={a.account}", a.json and "--json", "--", a.ref)
 
 def cmd_usage(a):
     p = next((p for p in pages() if (p.get("rows") or {}).get("limits")), None)
@@ -584,26 +588,26 @@ def off_mods():
         if d.get("on") is False: out |= {m[1] for p in d.get("files", {}) if (m := re.search(r"/mods/([^/]+)/", p))}
     return out
 
-def pages():
-    """The pages of the modules that are on: those whose folder is in Herdr's mods/. Each says so itself, in the block "crew" of its mod.json (docs/modules.md).
-    own: it draws its page itself, in the block page-<id>. The others are the module's own files and commands, in which {mod} is its folder."""
-    out, off = {}, off_mods(); argv = lambda v: isinstance(v, list) and v and all(isinstance(x, str) and x for x in v)
+def read_pages():
+    """(The pages of the modules that are on, {mod: what is wrong in its mod.json}). They are those whose folder is in Herdr's mods/. Each says so itself, in the block "crew" of its mod.json
+    (docs/modules.md; contract.py reads it). own: it draws its page itself, in the block page-<id>. The others are the module's own files and commands, in which {mod} is its folder."""
+    out, bad, off = {}, {}, off_mods()
     for path in sorted(glob.glob(f"{glob.escape(APP)}/mods/*/mod.json")):
         mod = os.path.basename(os.path.dirname(path))
         if mod in off: continue
         try:
             with open(path, encoding="utf-8") as f: d = json.load(f)
-            for p in json.loads(json.dumps((d.get("crew") or {}).get("pages") or []).replace("{mod}", json.dumps(os.path.dirname(path))[1:-1])):
-                if not all(isinstance(p.get(k), str) and p[k] for k in ("id", "title", "icon")) or not re.fullmatch(r"[a-z0-9-]{1,30}", p["id"]): continue
-                more = {k: p[k] for k in ("tone", "mark", "new", "seek") if isinstance(p.get(k), str)} | {k: p[k] for k in ("act", "points", "status", "read", "ask", "cost") if argv(p.get(k))}
-                if isinstance(p.get("feed"), dict) and isinstance(p["feed"].get("file"), str): more["feed"] = p["feed"]
-                if isinstance(p.get("rows"), dict) and isinstance(p["rows"].get("file"), str): more["rows"] = p["rows"]
-                if isinstance(p.get("settings"), dict) and argv(p["settings"].get("read")) and argv(p["settings"].get("save")): more["settings"] = p["settings"]
-                if p.get("window") is True: more["window"] = True
-                if p.get("own") is True: more["block"] = f"page-{p['id']}"
-                out.setdefault(p["id"], {"id": p["id"], "title": p["title"][:40], "icon": p["icon"], "order": p.get("order", 50), "words": str(p.get("words", "")), "mod": mod, **more})
-        except (OSError, ValueError, AttributeError, TypeError): continue  # a file that somebody is writing, or no manifest: the other modules go on
-    return sorted(out.values(), key=lambda p: (p["order"], p["title"]))
+        except (OSError, ValueError): bad[mod] = ["mod.json cannot be read"]; continue  # somebody is writing it, or it has a typo: the other modules go on
+        if not isinstance(d, dict) or "crew" not in d: continue
+        got, wrong = contract.pages({"crew": json.loads(json.dumps(d["crew"]).replace("{mod}", json.dumps(os.path.dirname(path))[1:-1]))}, mod)
+        for p in got:
+            if p["id"] in out: wrong.append(f"{p['id']}: {out[p['id']]['mod']} has a page with this id already"); continue
+            own = p.pop("own", False); p = {"order": 50, "words": "", **p, "title": p["title"][:40], "mod": mod, **({"block": f"page-{p['id']}"} if own else {})}
+            if not p.get("window"): p.pop("window", None)
+            out[p["id"]] = p
+        if wrong: bad[mod] = wrong
+    return sorted(out.values(), key=lambda p: (p["order"], p["title"])), bad
+def pages(): return read_pages()[0]
 
 def program(argv, *more, timeout=100):
     """A command of another module, as its mod.json names it."""
@@ -639,10 +643,11 @@ def show_pages():
 
 def cmd_pages(a):
     for p in show_pages(): print(f"{p['id']:10} {p['title']:10} from {p['mod']}")
+    for mod, why in read_pages()[1].items(): print(f"! {mod}: {'; '.join(why)}")
 
 def cmd_open(a):
     if a.page in {p["id"] for p in pages()}: cmd = ["herdr-app", "do", f"orchestra.{a.page}"]
-    elif a.page in ("inbox", "oncall", "prs", "jira", "history", "settings", "usage"): die(f"The page {a.page} is not there: its module is off or not installed.")
+    elif a.page in ("oncall", "prs", "jira", "usage"): die(f"The page {a.page} is not there: its module is off or not installed.")
     elif a.page in ("board", "board-off"):  # the details beside the chat
         if a.page == "board": sh("herdr-app", "do", "layout.select", '{"stack":"crew-body","child":"crew-home"}')
         if (((load(f"{APP}/settings.json", {}) or {}).get("layouts") or {}).get("herdr-orchestra") or {}).get("keep_details"):  # Herdr refuses both: an option of the layout keeps them open
@@ -817,16 +822,18 @@ def sync_points(page, points):
     mine = lambda l: l.get("oncall") and l.get("page", "oncall") == page  # "oncall" holds the module's key; the name is from when only on-call had one
     if not want and not any(mine(l) and l["state"] == "open" for l in peek_state().get("loose", {}).values()): return
     with state() as s:
-        box = s.setdefault("loose", {}); have = {l["oncall"]: l for l in box.values() if mine(l)}; names = {t["customer"].lower(): t["customer"] for t in s["tasks"].values()}
+        left = next((p.get("left") or p["title"] for p in pages() if p["id"] == page), page); box = s.setdefault("loose", {}); have = {l["oncall"]: l for l in box.values() if mine(l)}; names = {t["customer"].lower(): t["customer"] for t in s["tasks"].values()}
         for key, p in want.items():
-            who = p.get("customer") or ""; new = {"text": clean(p["text"])[:300], "links": [x for x in p.get("links") or [p.get("link")] if x], "drafts": int(p.get("drafts") or 0), "tiny": p.get("tiny"), "customer": names.get(who.lower()) or who[:1].upper() + who[1:] or "On Call"}; l = have.get(key)
+            who = p.get("customer") or ""; new = {"text": clean(p["text"])[:300], "links": [x for x in p.get("links") or [p.get("link")] if x], "drafts": int(p.get("drafts") or 0), "tiny": p.get("tiny"), "customer": names.get(who.lower()) or who[:1].upper() + who[1:] or left}; l = have.get(key)
             if not l:
                 n = s.get("next_loose", 1); s["next_loose"] = n + 1
-                box[f"l{n}"] = {"id": f"l{n}", "task": "on-call", "title": "Your shift", "unsent": False, "draft": None, "ts": int(p.get("ts") or now), "state": "open", "ended": None, "why": "", "log": [[now, "added"]], "oncall": key, "page": page, **new}
+                box[f"l{n}"] = {"id": f"l{n}", "task": shift_of({"page": page}), "title": left, "unsent": False, "draft": None, "ts": int(p.get("ts") or now), "state": "open", "ended": None, "why": "", "log": [[now, "added"]], "oncall": key, "page": page, **new}
             elif l["state"] == "open": l.update(new)
             elif l.get("auto") or int(p.get("ts") or 0) > (l["ended"] or 0): l.update(state="open", ended=None, why="", auto=False, ts=int(p.get("ts") or now), **new); l["log"].append([now, "open again"])
         for key, l in have.items():
             if key not in want and l["state"] == "open" and not l.get("keep"): settle(l, "done", "Closed, taken or answered"); l["auto"] = True
+
+def shift_of(l): return "on-call" if l.get("page", "oncall") == "oncall" else l["page"]  # the subject of a module's open points; "on-call" is from when only that one had them
 
 def point_done(l):
     """The user's own click also settles it at its module."""
@@ -1142,14 +1149,14 @@ def points_sync(s, now):
     """Points whose day has come, as one Inbox item for each subject. The item leaves when they are settled or moved."""
     due = {}; box = s.setdefault("inbox", {}); duty = {p["id"] for p in pages() if p.get("feed") and (feed_of(p) or {}).get("on")}  # on duty the module's own rows show them
     for l in reversed(loose_open(s)):
-        if (l.get("page", "oncall") not in duty if l.get("oncall") else (l.get("day") or now + 1) <= now): due.setdefault("on-call" if l.get("oncall") else l.get("about") or l["task"], []).append(l)
+        if (l.get("page", "oncall") not in duty if l.get("oncall") else (l.get("day") or now + 1) <= now): due.setdefault(shift_of(l) if l.get("oncall") else l.get("about") or l["task"], []).append(l)
     have = {i["src"]: i for i in box.values() if i.get("kind") == "point" and i["state"] == "open"}
     for key, ls in due.items():
-        i = have.pop(key, None); ids = [l["id"] for l in ls]; one = ls[0]; shift = key == "on-call"
+        i = have.pop(key, None); ids = [l["id"] for l in ls]; one = ls[0]; shift = bool(one.get("oncall"))
         if i and i["points"] == ids: continue
-        name = "Your shift left these open" if shift and len(ls) > 1 else short_q(one["text"]) if shift else one.get("about") or (short_q(one["text"]) if len(ls) == 1 else one["title"])
+        name = f"{one['title']} left these open" if shift and len(ls) > 1 else short_q(one["text"]) if shift else one.get("about") or (short_q(one["text"]) if len(ls) == 1 else one["title"])
         f = {"title": name + (f": {len(ls)} open points" if len(ls) > 1 else ""), "ask": "\n".join(f"- {'Waits for ' + l['who'] + ': ' if l.get('who') else ''}{l['text']}" for l in ls) if len(ls) > 1 or one.get("about") else (f"Waits for {one['who']}: " if one.get("who") else "") + one["text"],
-             "points": ids, "options": [] if shift else list(DO_POINT), "links": list(dict.fromkeys(x for l in ls for x in l["links"]))[:6], "customer": one["customer"], "about": None if one.get("about") or shift else one["title"], "oncall": one.get("oncall") if shift else None}
+             "points": ids, "options": [] if shift else list(DO_POINT), "links": list(dict.fromkeys(x for l in ls for x in l["links"]))[:6], "customer": one["customer"], "about": None if one.get("about") or shift else one["title"], "oncall": one.get("oncall") if shift else None, "page": one.get("page", "oncall") if shift else None}
         if i: i.update(f); i["log"].append([now, "its points changed"])
         else: add_item(s, "point", f.pop("title"), kind="point", src=key, who="Kept by the orchestrator", **f)
     for i in have.values(): follow_end(i, "settled", "Its open points are settled, or got another day")
@@ -2458,6 +2465,11 @@ def cmd_status(a):
     print("recorder:", "NOT running. Start it: crew restart" if not up else f"running, but its last good look was {ago(d['at'])} ago" if old and old > 120 else "running")
     if d.get("bad") and up: print("! " + d["bad"])
     print("orchestrator:", (s["main"] or {}).get("terminal") or "none"); print("adopts agents:", bool(c.get("adopt"))); print(f"working: {busy(s)} of {c['max_working']}, queued: {sum(t['state'] == 'queued' for t in s['tasks'].values())}")
+    ps, bad = read_pages()
+    for p in ps:
+        for key, right in (("feed", contract.feed), ("rows", contract.rows)):
+            if p.get(key) and (got := feed_of(p, key)) is not None and (wrong := right(got)): bad.setdefault(p["mod"], []).append(f"its {key}: {'; '.join(wrong[:3])}")
+    for mod, why in bad.items(): print(f"! Module {mod}: {'; '.join(why)}")
     v = load(f"{ROOT}/view/sources.json", {})
     for name, at in sorted((v.get("at") or {}).items()): print(f"{name}: read {ago(at)} ago" + (f". ! The last try failed: {v['errors'][name]}" if (v.get("errors") or {}).get(name) else ""))
 
@@ -2485,6 +2497,7 @@ def main():
     add("dismiss", cmd_dismiss, "settle an Inbox item", o("item"), o("why", nargs="?", help="what the user decided or what was done"))
     add("add", cmd_add, "ask the user for a decision: it goes in the Inbox", o("title", help="the question, in one short sentence"), o("--task", help="the task it is about"), o("--later", help="show it from then on: 2h, 14:00, 2027-01-04 09:00"), flag("--separate", "it is another question than the one that is there already"), o("--text"), o("--context"), o("--option", action="append", default=[], help="a full instruction, the recommended one first"), links)
     add("prs", cmd_prs, "pull requests waiting for the user", flag("--mine", "the ones they opened"), flag("--old", "open for over 30 days"), o("--search")); add("jira", cmd_jira, "the user's open tickets", o("--search"))
+    add("look", cmd_look, "what any module says: its list, or one thing in it", o("page", help="its page: crew pages"), o("do", nargs="?", default="list", choices=["list", "show"]), o("ref", nargs="?"))
     add("usage", cmd_usage, "Claude limits and estimated costs"); add("open", cmd_open, "show a page or task on the user's screen; only when they ask", o("page", help="inbox, oncall, prs, jira, history, settings, usage, board, board-off or a task"))
     add("wrong-tab", cmd_wrong_tab, "(panel) the last message typed to this worker was for the orchestrator", o("task"))
     add("say", cmd_say, "(panel) the user's message to the orchestrator", o("text"), o("--about"), o("--task"))

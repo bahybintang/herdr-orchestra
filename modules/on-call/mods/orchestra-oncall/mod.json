@@ -18,6 +18,7 @@
   }
  ],
  "crew": {
+  "version": 1,
   "pages": [
    {
     "id": "oncall",
@@ -57,7 +58,8 @@
     "status": [
      "~/.local/bin/oncall",
      "status"
-    ]
+    ],
+    "left": "Your shift"
    }
   ]
  }
