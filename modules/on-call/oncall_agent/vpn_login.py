@@ -3,6 +3,7 @@
 The user name, the password and the set-up key of the 6-digit code come from the Keychain at the moment they are typed. They go to Chrome through
 a private pipe: never into an argument, a file, a log or the clipboard. The page is checked and the field is filled in one step inside the page, and
 only when its address starts with an https address that is allowed for this profile. A refused password is never sent twice."""
+
 import base64, fcntl, hashlib, hmac, json, os, re, select, signal, struct, subprocess, time
 from urllib.parse import parse_qs, urlsplit
 from . import secret
@@ -12,8 +13,10 @@ from .system import MAC
 
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 ENTRY = re.compile(r"[a-z0-9-]+(\.[a-z0-9-]+)+(/[A-Za-z0-9_-]+)*")
-START = re.compile(r"https://portal\.sso\.[a-z0-9-]+\.amazonaws\.com/saml/assertion/")       # where the VPN client sends the browser
-CALLBACK = re.compile(r"http://127\.0\.0\.1:35001(/|$)")                                     # the VPN client listens here
+START = re.compile(
+    r"https://portal\.sso\.[a-z0-9-]+\.amazonaws\.com/saml/assertion/"
+)  # where the VPN client sends the browser
+CALLBACK = re.compile(r"http://127\.0\.0\.1:35001(/|$)")  # the VPN client listens here
 URL = re.compile(r'https://[^\s"\\]+')
 NOT_UP = "the login finished but the VPN did not connect"
 LIMIT = 75
@@ -22,13 +25,16 @@ KINDS = {"user": ("user name", "username"), "password": ("password", "password")
 
 class Stop(Exception):
     """kind: 'fail' may be tried once more, 'final' must not be tried again, 'aborted' something else goes first."""
+
     def __init__(self, kind, why):
         super().__init__(why)
         self.kind, self.why = kind, why
 
 
 def login_hosts(profile):
-    return next((v for c in CUSTOMERS.values() for p, v in (c.get("vpn_login_hosts") or {}).items() if p == profile), [])
+    return next(
+        (v for c in CUSTOMERS.values() for p, v in (c.get("vpn_login_hosts") or {}).items() if p == profile), []
+    )
 
 
 def keychain(profile):
@@ -59,12 +65,30 @@ def totp(key, now):
     n = int(now // period)
     h = hmac.new(base64.b32decode(k + "=" * (-len(k) % 8)), struct.pack(">Q", n), getattr(hashlib, algo)).digest()
     o = h[-1] & 15
-    return str((struct.unpack(">I", h[o:o + 4])[0] & 0x7FFFFFFF) % 10 ** digits).zfill(digits), n
+    return str((struct.unpack(">I", h[o : o + 4])[0] & 0x7FFFFFFF) % 10**digits).zfill(digits), n
 
 
 class Helper:
-    def __init__(self, cfg=None, log=print, hosts=login_hosts, items=keychain, read=secret.read, browser=None, now=time.time, sleep=time.sleep):
-        self.cfg, self.log, self.hosts, self.items, self.read, self.now, self.sleep = cfg or {}, log, hosts, items, read, now, sleep
+    def __init__(
+        self,
+        cfg=None,
+        log=print,
+        hosts=login_hosts,
+        items=keychain,
+        read=secret.read,
+        browser=None,
+        now=time.time,
+        sleep=time.sleep,
+    ):
+        self.cfg, self.log, self.hosts, self.items, self.read, self.now, self.sleep = (
+            cfg or {},
+            log,
+            hosts,
+            items,
+            read,
+            now,
+            sleep,
+        )
         self.browser, self.used = browser or Chrome, {}
         self.connected, self.abort, self.start = lambda: False, lambda: False, float('inf')
 
@@ -93,15 +117,22 @@ class Helper:
             if not START.match(url or ""):
                 raise Stop("final", f"the VPN client names a login address that is not allowed: {host_of(url or '')}")
             customer, service = self.items(prof)
-            b = self.browser(os.path.join(DATA, "vpn-browser", re.sub(r"[^\w-]", "_", customer)))       # each customer has its own cookies
+            b = self.browser(
+                os.path.join(DATA, "vpn-browser", re.sub(r"[^\w-]", "_", customer))
+            )  # each customer has its own cookies
             b.open(url)
             self.run(b, prefixes(self.hosts(prof)), service)
             return "ok", ""
         except Stop as e:
             return e.kind, e.why
-        except secret.SecretError as e:                 # names the item, never its value
+        except secret.SecretError as e:  # names the item, never its value
             return "final", str(e)
-        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as e:         # the text can hold page data, so only the type is told
+        except (
+            OSError,
+            RuntimeError,
+            ValueError,
+            subprocess.SubprocessError,
+        ) as e:  # the text can hold page data, so only the type is told
             return "fail", f"Chrome could not be driven ({type(e).__name__})"
         finally:
             if b:
@@ -120,7 +151,9 @@ class Helper:
             return v
         try:
             code, n = totp(v, self.now())
-            while n == self.used.get(service) or totp(v, self.now() + 3)[1] != n:             # a code works once, and not when it is about to end
+            while (
+                n == self.used.get(service) or totp(v, self.now() + 3)[1] != n
+            ):  # a code works once, and not when it is about to end
                 self.tick(1)
                 code, n = totp(v, self.now())
         except (ValueError, AttributeError, KeyError):
@@ -139,12 +172,16 @@ class Helper:
             kind = p["kind"] if any(p["url"].startswith(a) for a in allowed) and p["ready"] else None
             if kind not in KINDS:
                 if not back and self.now() - max(seen, sent) > 25:
-                    raise Stop("final", f"the page on {host_of(p['url'])} shows no field that is known" + (f": {p['title'][:80]}" if p.get("title") else ""))
+                    raise Stop(
+                        "final",
+                        f"the page on {host_of(p['url'])} shows no field that is known"
+                        + (f": {p['title'][:80]}" if p.get("title") else ""),
+                    )
                 self.tick()
                 continue
             seen, name = self.now(), KINDS[kind][0]
             if kind == last:
-                if self.now() - sent > 12:              # a second wrong password could lock the account
+                if self.now() - sent > 12:  # a second wrong password could lock the account
                     raise Stop("fail" if kind == "code" else "final", f"the page did not accept the {name}")
                 self.tick()
                 continue
@@ -155,7 +192,12 @@ class Helper:
                 self.tick()
                 continue
             if r != "ok":
-                raise Stop("final" if r == "wrong-host" else "fail", {"wrong-host": "the page moved to an address that is not allowed"}.get(r, f"the {name} could not be typed"))
+                raise Stop(
+                    "final" if r == "wrong-host" else "fail",
+                    {"wrong-host": "the page moved to an address that is not allowed"}.get(
+                        r, f"the {name} could not be typed"
+                    ),
+                )
             b.enter()
             done.add(kind)
             last, sent = kind, self.now()
@@ -164,8 +206,14 @@ class Helper:
     def check(self, prof):
         """Set-up check: opens no page and types nothing."""
         a = prefixes(self.hosts(prof))
-        return "\n".join([f"ready: {self.ready(prof, True) or 'yes'}", "automatic login: " + ("on" if self.cfg.get("vpn_auto_login") is True else "off"),
-                          "allowed login addresses: " + (", ".join(a) or "NONE VALID, the login will refuse"), f"Keychain item: {self.items(prof)[1]}"])
+        return "\n".join(
+            [
+                f"ready: {self.ready(prof, True) or 'yes'}",
+                "automatic login: " + ("on" if self.cfg.get("vpn_auto_login") is True else "off"),
+                "allowed login addresses: " + (", ".join(a) or "NONE VALID, the login will refuse"),
+                f"Keychain item: {self.items(prof)[1]}",
+            ]
+        )
 
 
 FIELD = r"""
@@ -174,15 +222,24 @@ const find = () => { const all = [...document.querySelectorAll('input')].filter(
 const kindOf = e => { if (!e) return 'none'; const t = [e.name, e.id, e.autocomplete, e.placeholder, e.getAttribute('aria-label'), ...[...(e.labels || [])].map(l => l.textContent)].join(' ').toLowerCase();
   if (/\bmfa|otp|one-time|\bcode\b|verification|authenticator/.test(t)) return 'code'; return e.type === 'password' ? 'password' : 'user'; };
 """
-STATE = "(() => {" + FIELD + "return {url: location.href, ready: document.readyState === 'complete', kind: kindOf(find()), title: (document.querySelector('h1,h2') || {textContent: document.title}).textContent.trim()}; })()"
-FILL = "((allowed, kind, value) => {" + FIELD + """
+STATE = (
+    "(() => {"
+    + FIELD
+    + "return {url: location.href, ready: document.readyState === 'complete', kind: kindOf(find()), title: (document.querySelector('h1,h2') || {textContent: document.title}).textContent.trim()}; })()"
+)
+FILL = (
+    "((allowed, kind, value) => {"
+    + FIELD
+    + """
   if (!allowed.some(a => location.href.startsWith(a))) return 'wrong-host';
   const e = find(); if (kindOf(e) !== kind) return 'changed';
   e.focus(); e.select(); document.execCommand('insertText', false, value); return e.value === value ? 'ok' : 'not-filled'; })"""
+)
 
 
 class Chrome:
     """A hidden Chrome that is driven through a pipe, so no port is open for other programs."""
+
     def __init__(self, folder):
         os.makedirs(folder, mode=0o700, exist_ok=True)
         high = lambda fd: (fcntl.fcntl(fd, fcntl.F_DUPFD_CLOEXEC, 60), os.close(fd))[0]
@@ -190,21 +247,43 @@ class Chrome:
         r1, w1, r2, w2 = high(r1), high(w1), high(r2), high(w2)
         self.w, self.r, self.n, self.buf, self.session = w1, r2, 0, b"", None
         try:
-            self.p = subprocess.Popen(["/bin/sh", "-c", f'exec "$@" 3<&{r1} 4>&{w2} {r1}<&- {w2}>&-', "sh", CHROME, "--headless=new", "--remote-debugging-pipe", "--user-data-dir=" + folder,
-                                       "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync", "--disable-background-networking", "about:blank"],
-                                      pass_fds=(r1, w2), start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self.p = subprocess.Popen(
+                [
+                    "/bin/sh",
+                    "-c",
+                    f'exec "$@" 3<&{r1} 4>&{w2} {r1}<&- {w2}>&-',
+                    "sh",
+                    CHROME,
+                    "--headless=new",
+                    "--remote-debugging-pipe",
+                    "--user-data-dir=" + folder,
+                    "--no-first-run",
+                    "--no-default-browser-check",
+                    "--disable-extensions",
+                    "--disable-sync",
+                    "--disable-background-networking",
+                    "about:blank",
+                ],
+                pass_fds=(r1, w2),
+                start_new_session=True,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
         except OSError:
-            os.close(self.w); os.close(self.r)
+            os.close(self.w)
+            os.close(self.r)
             raise
         finally:
-            os.close(r1); os.close(w2)
+            os.close(r1)
+            os.close(w2)
 
     def call(self, method, timeout=15, **params):
         self.n += 1
         m = {"id": self.n, "method": method, "params": params, **({"sessionId": self.session} if self.session else {})}
         data, end = json.dumps(m).encode() + b"\0", time.monotonic() + timeout
         while data:
-            data = data[os.write(self.w, data):]
+            data = data[os.write(self.w, data) :]
         while True:
             while b"\0" in self.buf:
                 one, self.buf = self.buf.split(b"\0", 1)
@@ -235,7 +314,7 @@ class Chrome:
         except RuntimeError as e:
             if "refused" not in str(e):
                 raise
-            v = None                                    # the page is just changing
+            v = None  # the page is just changing
         return v or {"url": "", "ready": False, "kind": "none", "title": ""}
 
     def fill(self, allowed, kind, value):
@@ -243,7 +322,14 @@ class Chrome:
 
     def enter(self):
         for t in ("keyDown", "keyUp"):
-            self.call("Input.dispatchKeyEvent", type=t, key="Enter", code="Enter", windowsVirtualKeyCode=13, **({"text": "\r"} if t == "keyDown" else {}))
+            self.call(
+                "Input.dispatchKeyEvent",
+                type=t,
+                key="Enter",
+                code="Enter",
+                windowsVirtualKeyCode=13,
+                **({"text": "\r"} if t == "keyDown" else {}),
+            )
 
     def close(self):
         try:
@@ -253,7 +339,7 @@ class Chrome:
         except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
             pass
         try:
-            os.killpg(self.p.pid, signal.SIGKILL)       # our own process group only
+            os.killpg(self.p.pid, signal.SIGKILL)  # our own process group only
         except OSError:
             pass
         self.p.wait(5)

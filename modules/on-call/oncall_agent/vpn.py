@@ -3,6 +3,7 @@
 A request that ended 'connected' is a lease: that profile stays up until the investigation ends. Only profiles listed in
 customers.json are ever disconnected: when the VPN client names one as the clash and it is not leased, or, leased or not, when
 one that the agent connected takes the network away (guard)."""
+
 import json, re, socket, ssl, subprocess, threading, time, uuid
 from urllib.parse import urlsplit
 from .customers import CUSTOMERS, VPN_GROUPS
@@ -14,15 +15,27 @@ from .system import find
 
 SCHEMA = "CREATE TABLE IF NOT EXISTS vpn_req(alert TEXT, profile TEXT, ts REAL, status TEXT, detail TEXT, PRIMARY KEY(alert,profile))"
 CLASH = re.compile(r"Disconnect from '([^']+)'")
-EVERY, SETTLE, WATCH, KEEP_OFF = 5, 30, 600, 1800      # the network guard, in seconds: between checks, for the network to come back, how long a VPN that is not the agent's is watched, how long a VPN that cut the network stays off
+EVERY, SETTLE, WATCH, KEEP_OFF = (
+    5,
+    30,
+    600,
+    1800,
+    # the network guard, in seconds: between checks, for the network to come back, how long a VPN that is not the agent's is
+    # watched, how long a VPN that cut the network stays off
+)
 LIVE = "FROM vpn_req v JOIN alerts a ON a.id=v.alert WHERE (a.state='investigating' OR a.follow IS NOT NULL) AND v.ts>=COALESCE(a.follow,a.started,0)"
 
 
 def ask(s, alert, profile, wait=150, sleep=time.sleep, now=time.time):
     """The investigator's side. Asking again while a login is pending keeps the place in the queue."""
     s.x(SCHEMA)
-    s.x("INSERT INTO vpn_req VALUES(?,?,?,'waiting','') ON CONFLICT(alert,profile) DO UPDATE SET ts=excluded.ts,status='waiting',detail='' "
-        "WHERE status NOT IN('waiting','working') OR ts<(SELECT started FROM alerts WHERE id=excluded.alert)", alert, profile, now())
+    s.x(
+        "INSERT INTO vpn_req VALUES(?,?,?,'waiting','') ON CONFLICT(alert,profile) DO UPDATE SET ts=excluded.ts,status='waiting',detail='' "
+        "WHERE status NOT IN('waiting','working') OR ts<(SELECT started FROM alerts WHERE id=excluded.alert)",
+        alert,
+        profile,
+        now(),
+    )
     s.event(alert, "step", f"asked for VPN {profile}")
     end = now() + wait
     while True:
@@ -34,14 +47,24 @@ def ask(s, alert, profile, wait=150, sleep=time.sleep, now=time.time):
         sleep(2)
 
 
-# The VPN client opens its login page with /usr/bin/open. Without the Launch Services that fails, and the client then prints the address.
+# The VPN client opens its login page with /usr/bin/open. Without the Launch Services that fails, and the client then
+# prints the address.
 HIDE = '(version 1)(allow default)(deny mach-lookup (global-name-regex #"^com\\.apple\\.(lsd|coreservices\\.launchservicesd|coreservices\\.quarantine|launchservices).*"))'
 
 
 def run_cli(*a, hidden=False):
     """Output of the VPN client, or None when it hangs or is missing. hidden: print the login address and do not open it."""
     try:
-        r = subprocess.run([*(["/usr/bin/sandbox-exec", "-p", HIDE] if hidden else []), find("aws-vpn-client") or "/usr/local/bin/aws-vpn-client", *a], capture_output=True, text=True, timeout=15 if a[0].startswith(("list", "get")) else 60)
+        r = subprocess.run(
+            [
+                *(["/usr/bin/sandbox-exec", "-p", HIDE] if hidden else []),
+                find("aws-vpn-client") or "/usr/local/bin/aws-vpn-client",
+                *a,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=15 if a[0].startswith(("list", "get")) else 60,
+        )
         return r.stdout + r.stderr
     except (OSError, subprocess.TimeoutExpired):
         return None
@@ -62,10 +85,14 @@ def reach(limit=8):
 
     def look():
         try:
-            with socket.create_connection((host, 443), timeout=5) as c, ssl.create_default_context().wrap_socket(c, server_hostname=host):
+            with (
+                socket.create_connection((host, 443), timeout=5) as c,
+                ssl.create_default_context().wrap_socket(c, server_hostname=host),
+            ):
                 ok.append(True)
         except (OSError, ValueError):
             pass
+
     t = threading.Thread(target=look, daemon=True)
     t.start()
     t.join(limit)
@@ -77,7 +104,23 @@ def in_thread(f):
 
 
 class Vpn:
-    def __init__(self, store, log, health, notify, now=time.time, cfg=None, cli=run_cli, helper=None, sleep=time.sleep, spawn=in_thread, groups=None, probe=tcp, present=None, reach=reach):
+    def __init__(
+        self,
+        store,
+        log,
+        health,
+        notify,
+        now=time.time,
+        cfg=None,
+        cli=run_cli,
+        helper=None,
+        sleep=time.sleep,
+        spawn=in_thread,
+        groups=None,
+        probe=tcp,
+        present=None,
+        reach=reach,
+    ):
         self.s, self.log, self.health, self.notify, self.now, self.sleep = store, log, health, notify, now, sleep
         self.cli, self.spawn, self.groups, self.probe = cli, spawn, VPN_GROUPS if groups is None else groups, probe
         self.present = present or (lambda: cli is not run_cli or bool(find("aws-vpn-client")))
@@ -88,12 +131,12 @@ class Vpn:
         self.s.x(SCHEMA)
 
     def loop(self):
-        self.s.x("UPDATE vpn_req SET status='waiting' WHERE status='working'")          # left by a restart
+        self.s.x("UPDATE vpn_req SET status='waiting' WHERE status='working'")  # left by a restart
         self.s.set("vpn_manual", None)
         while True:
             try:
                 self.step()
-            except Exception as e:                      # the loop must survive anything the VPN client does
+            except Exception as e:  # the loop must survive anything the VPN client does
                 self.log(f"VPN step failed: {type(e).__name__} {e}")
             time.sleep(2)
 
@@ -101,29 +144,45 @@ class Vpn:
     def up(self):
         """The connected profiles, or None when the client gives no usable answer. None never means 'down'."""
         try:
-            return {c["profile-name"] for c in json.loads(self.cli("list-connections") or "") if c["connection-status"] == "Connected"}
+            return {
+                c["profile-name"]
+                for c in json.loads(self.cli("list-connections") or "")
+                if c["connection-status"] == "Connected"
+            }
         except (ValueError, KeyError, TypeError):
             return None
 
-    def is_up(self, prof): return prof in (self.up() or ())
+    def is_up(self, prof):
+        return prof in (self.up() or ())
+
     def is_down(self, prof):
         up = self.up()
-        return up is not None and prof not in up        # an empty answer is a good answer
+        return up is not None and prof not in up  # an empty answer is a good answer
 
     def needs_login(self, prof):
         if self.saml is None:
             try:
-                self.saml = {p["profile-name"]: p["auth-type"] == "saml" for p in json.loads(self.cli("list-profiles") or "")}
+                self.saml = {
+                    p["profile-name"]: p["auth-type"] == "saml" for p in json.loads(self.cli("list-profiles") or "")
+                }
             except (ValueError, KeyError, TypeError):
                 return True
         return self.saml.get(prof, True)
 
-    def live(self, status): return self.s.q(f"SELECT v.*,a.customer,a.priority,a.tiny {LIVE} AND v.status=? ORDER BY a.priority,v.ts", status)
-    def users(self, prof, but=None): return [r for r in self.live("connected") if r["profile"] == prof and r["alert"] != but]
+    def live(self, status):
+        return self.s.q(
+            f"SELECT v.*,a.customer,a.priority,a.tiny {LIVE} AND v.status=? ORDER BY a.priority,v.ts", status
+        )
+
+    def users(self, prof, but=None):
+        return [r for r in self.live("connected") if r["profile"] == prof and r["alert"] != but]
+
     def clashes(self, prof):
         """Learned from the VPN client, or named in customers.json (vpn_clashes): with a browser login the client tells of a clash only after the login."""
         told = [(p, o) for c in CUSTOMERS.values() for p, v in (c.get("vpn_clashes") or {}).items() for o in v]
-        return set(self.s.get("vpn_clashes", {}).get(prof, [])) | {b for a, b in told + [(b, a) for a, b in told] if a == prof}
+        return set(self.s.get("vpn_clashes", {}).get(prof, [])) | {
+            b for a, b in told + [(b, a) for a, b in told] if a == prof
+        }
 
     def learn(self, a, b):
         c = self.s.get("vpn_clashes", {})
@@ -132,19 +191,32 @@ class Vpn:
         self.s.set("vpn_clashes", c)
 
     def done(self, r, status, detail=""):
-        self.s.x("UPDATE vpn_req SET status=?,detail=? WHERE alert=? AND profile=?", status, redact(detail), r["alert"], r["profile"])
+        self.s.x(
+            "UPDATE vpn_req SET status=?,detail=? WHERE alert=? AND profile=?",
+            status,
+            redact(detail),
+            r["alert"],
+            r["profile"],
+        )
         self.s.event(r["alert"], "step", f"VPN {r['profile']}: {status} {detail}".strip())
 
     # ---------------------------------------------------------------- one round
     def step(self):
         with self.lock:
-            self.s.x(f"UPDATE vpn_req SET status='ended' WHERE status IN('waiting','connected') AND NOT EXISTS(SELECT 1 {LIVE} AND v.alert=vpn_req.alert AND v.profile=vpn_req.profile)")
-            waiting, leases, manual, orig = self.live("waiting"), self.live("connected"), self.s.get("vpn_manual"), self.s.get("vpn_original", {})
+            self.s.x(
+                f"UPDATE vpn_req SET status='ended' WHERE status IN('waiting','connected') AND NOT EXISTS(SELECT 1 {LIVE} AND v.alert=vpn_req.alert AND v.profile=vpn_req.profile)"
+            )
+            waiting, leases, manual, orig = (
+                self.live("waiting"),
+                self.live("connected"),
+                self.s.get("vpn_manual"),
+                self.s.get("vpn_original", {}),
+            )
             if not waiting and not manual:
                 if not leases and not orig.get("down") or self.now() < self.next_look:
                     return
                 self.next_look = self.now() + 10
-        if not self.present():                          # Linux, a container, or a Mac without the client: answer at once
+        if not self.present():  # Linux, a container, or a Mac without the client: answer at once
             for r in waiting:
                 self.done(r, "refused", "VPN switching is not available on this computer; continue without it")
             if manual:
@@ -165,7 +237,7 @@ class Vpn:
             self.health("VPN client", None)
         with self.lock:
             self.dropped(leases, up)
-            if not self.job and set(orig.get("mine", [])) - up:              # taken down by hand: no longer the agent's
+            if not self.job and set(orig.get("mine", [])) - up:  # taken down by hand: no longer the agent's
                 self.s.set("vpn_original", {**orig, "mine": [p for p in orig["mine"] if p in up]})
             if manual and not self.job:
                 self.start_manual(manual, up)
@@ -178,13 +250,13 @@ class Vpn:
         for r in leases:
             k = (r["alert"], r["profile"])
             self.down[k] = 0 if r["profile"] in up else self.down.get(k, 0) + 1
-            if self.down[k] >= 3:                       # not a short reconnect
+            if self.down[k] >= 3:  # not a short reconnect
                 self.down.pop(k)
                 self.done(r, "dropped", "it was disconnected outside the agent; ask again if you still need it")
 
     def serve(self, waiting, up):
         reserved, hold = set(), self.s.get("hold_vpn")
-        for r in waiting:                               # most urgent first
+        for r in waiting:  # most urgent first
             prof = r["profile"]
             if self.groups.get(prof) != r["customer"]:
                 self.done(r, "refused", "this VPN is not one of this customer's profiles")
@@ -199,7 +271,9 @@ class Vpn:
                 self.done(r, "refused", "the engineer is holding the VPN; continue without it")
                 continue
             if self.cut(prof):
-                self.done(r, "refused", "it cut this computer off from the network a short time ago; continue without it")
+                self.done(
+                    r, "refused", "it cut this computer off from the network a short time ago; continue without it"
+                )
                 continue
             clash = self.clashes(prof)
             reserved |= clash
@@ -219,7 +293,12 @@ class Vpn:
 
     # ---------------------------------------------------------------- switching: one at a time, beside the loop
     def start(self, prof, r=None, manual=None):
-        self.job = {"profile": prof, "alert": r and r["alert"], "priority": r["priority"] if r else "P9", "manual": bool(manual)}
+        self.job = {
+            "profile": prof,
+            "alert": r and r["alert"],
+            "priority": r["priority"] if r else "P9",
+            "manual": bool(manual),
+        }
 
         def work():
             try:
@@ -238,27 +317,41 @@ class Vpn:
                     self.answer(manual, st, detail)
                 elif st not in ("connected", "waiting"):
                     self.not_restored(prof, detail)
+
         self.spawn(work)
 
     def outranked(self):
         j = self.job or {}
         if j.get("manual"):
             return False
-        gone = j.get("alert") and not self.s.one("SELECT 1 x FROM alerts WHERE id=? AND (state='investigating' OR follow IS NOT NULL)", j["alert"])
-        return bool(gone or self.s.get("hold_vpn")) or any(r["priority"] < j["priority"] and r["profile"] != j["profile"] for r in self.live("waiting"))
+        gone = j.get("alert") and not self.s.one(
+            "SELECT 1 x FROM alerts WHERE id=? AND (state='investigating' OR follow IS NOT NULL)", j["alert"]
+        )
+        return bool(gone or self.s.get("hold_vpn")) or any(
+            r["priority"] < j["priority"] and r["profile"] != j["profile"] for r in self.live("waiting")
+        )
 
     def switch(self, prof, r, manual):
         """Returns (status, detail). 'waiting' puts the request back in the queue."""
-        alert, restoring, own, cancelled = r and r["alert"], not r and not manual, self.s.get("vpn_original", {}).get("mine", []), False
+        alert, restoring, own, cancelled = (
+            r and r["alert"],
+            not r and not manual,
+            self.s.get("vpn_original", {}).get("mine", []),
+            False,
+        )
         for _ in range(8):
             if self.s.get("hold_vpn") and not manual:
                 return "refused", "the engineer is holding the VPN; continue without it"
             saml = self.needs_login(prof)
             no_login = (self.blocked(prof, manual) or self.helper.ready(prof, manual)) if saml else None
             if restoring and no_login:
-                return "needs login", no_login          # nobody waits for it: never open a login page just for this
+                return "needs login", no_login  # nobody waits for it: never open a login page just for this
             known = min(self.clashes(prof) & (self.up() or set()), default=None) if saml else None
-            out = f"Disconnect from '{known}'" if known else self.cli("connect", "--profile-name", prof, **({"hidden": True} if saml and not no_login else {}))
+            out = (
+                f"Disconnect from '{known}'"
+                if known
+                else self.cli("connect", "--profile-name", prof, **({"hidden": True} if saml and not no_login else {}))
+            )
             if out is None:
                 self.cli("disconnect", "--profile-name", prof)
                 return "failed", "the VPN client did not answer"
@@ -270,12 +363,19 @@ class Vpn:
                 self.learn(prof, other)
                 if no_login:
                     self.tell_login(prof, no_login)
-                    return "needs login", f"{other} was left up because nobody can log in now; continue without this VPN"
+                    return (
+                        "needs login",
+                        f"{other} was left up because nobody can log in now; continue without this VPN",
+                    )
                 if restoring and other not in own:
                     return "refused", "you connected another VPN since"
-                with self.lock:                         # from here on nobody is given this profile
+                with self.lock:  # from here on nobody is given this profile
                     if self.users(other, alert):
-                        return ("failed", f"#{self.users(other, alert)[0]['tiny']} is using {other}") if manual else ("waiting", "")
+                        return (
+                            ("failed", f"#{self.users(other, alert)[0]['tiny']} is using {other}")
+                            if manual
+                            else ("waiting", "")
+                        )
                     self.leaving.add(other)
                 if other in (self.up() or ()):
                     self.remember(other)
@@ -289,7 +389,7 @@ class Vpn:
                     return done
                 continue
             if "Already connected" in out and not self.is_up(prof) and not cancelled:
-                self.cli("disconnect", "--profile-name", prof)          # an old login that nobody finished
+                self.cli("disconnect", "--profile-name", prof)  # an old login that nobody finished
                 cancelled = True
                 continue
             if self.wait(lambda: self.is_up(prof), 20):
@@ -331,20 +431,28 @@ class Vpn:
             self.clear_fails(prof)
         why = no_login
         while not why:
-            res, text = self.helper.login(prof, (vpn_login.URL.search(out) or [""])[0], lambda: self.is_up(prof), self.outranked)
+            res, text = self.helper.login(
+                prof, (vpn_login.URL.search(out) or [""])[0], lambda: self.is_up(prof), self.outranked
+            )
             if res == "ok":
                 return "connected", "after the automatic login" + self.traffic(prof)
             self.log(f"VPN login for {prof}: {res}, {text}")
             others = (self.up() or set()) - {prof}
-            if res == "fail" and text == vpn_login.NOT_UP and len(others) == 1 and others <= set(self.groups) and not others & self.clashes(prof):
-                self.learn(prof, *others)               # the usual reason: its routes clash with the one VPN that is up
+            if (
+                res == "fail"
+                and text == vpn_login.NOT_UP
+                and len(others) == 1
+                and others <= set(self.groups)
+                and not others & self.clashes(prof)
+            ):
+                self.learn(prof, *others)  # the usual reason: its routes clash with the one VPN that is up
                 self.cli("disconnect", "--profile-name", prof)
                 return None
             if res == "aborted":
                 self.cli("disconnect", "--profile-name", prof)
                 return "waiting", ""
             n = self.count(prof, text, 2 if res == "final" else 1)
-            self.cli("disconnect", "--profile-name", prof)          # ends the pending login
+            self.cli("disconnect", "--profile-name", prof)  # ends the pending login
             if res != "fail" or n >= 2:
                 self.tell_login(prof, text)
                 return "needs login", f"the automatic login stopped: {text}; continue without this VPN"
@@ -356,7 +464,11 @@ class Vpn:
         if self.wait(lambda: self.is_up(prof) or self.outranked(), 90) and self.is_up(prof):
             return "connected", "after your login" + self.traffic(prof)
         self.cli("disconnect", "--profile-name", prof)
-        return ("waiting", "") if self.outranked() and not self.s.get("hold_vpn") else ("needs login", "nobody finished the browser login; continue without this VPN")
+        return (
+            ("waiting", "")
+            if self.outranked() and not self.s.get("hold_vpn")
+            else ("needs login", "nobody finished the browser login; continue without this VPN")
+        )
 
     def traffic(self, prof):
         """An optional test address per profile: a tunnel can be up and pass nothing."""
@@ -376,7 +488,8 @@ class Vpn:
                 self.log(f"network guard failed: {type(e).__name__} {e}")
             time.sleep(EVERY)
 
-    def cut(self, prof): return self.s.get("vpn_cut", {}).get(prof, 0) > self.now()
+    def cut(self, prof):
+        return self.s.get("vpn_cut", {}).get(prof, 0) > self.now()
 
     def keep_off(self, prof, on):
         d = {p: t for p, t in self.s.get("vpn_cut", {}).items() if t > self.now() and p != prof}
@@ -389,7 +502,9 @@ class Vpn:
     def watched(self):
         """What the agent connected, the newest first. A VPN it does not own, only for a while: a later fault is then hardly the VPN's."""
         mine = self.s.get("vpn_original", {}).get("mine", [])
-        return sorted({*mine, *(p for p, t in self.since.items() if self.now() - t < WATCH)}, key=lambda p: -self.since.get(p, 0))
+        return sorted(
+            {*mine, *(p for p, t in self.since.items() if self.now() - t < WATCH)}, key=lambda p: -self.since.get(p, 0)
+        )
 
     def guard(self):
         """A VPN can take the whole network away, also minutes after it connected. No page can go out then, so it goes down at once."""
@@ -403,20 +518,20 @@ class Vpn:
         if self.reach():
             self.misses, self.innocent = 0, False
             return
-        self.misses = 0 if slept else self.misses + 1       # after a sleep the Wi-Fi needs a moment
+        self.misses = 0 if slept else self.misses + 1  # after a sleep the Wi-Fi needs a moment
         if self.misses < 2 or self.innocent:
             return
         up, gone = self.up(), []
         for prof in [p for p in watched if up is None or p in up]:
             if self.take_down(prof):
-                for p in gone:                  # they were not the cause
+                for p in gone:  # they were not the cause
                     self.keep_off(p, False)
                 return
             gone.append(prof)
-        if any(map(self.is_up, gone)):          # still not disconnected: try again in the next round
+        if any(map(self.is_up, gone)):  # still not disconnected: try again in the next round
             return
         self.misses = 0
-        if gone:                                # not the VPN's fault: they may connect again, and are left alone until Opsgenie answered once
+        if gone:  # not the VPN's fault: they may connect again, and are left alone until Opsgenie answered once
             self.innocent = True
             for prof in gone:
                 self.keep_off(prof, False)
@@ -424,7 +539,7 @@ class Vpn:
 
     def take_down(self, prof):
         """True when the network came back without it."""
-        self.keep_off(prof, True)               # first, so that nobody gets it again meanwhile
+        self.keep_off(prof, True)  # first, so that nobody gets it again meanwhile
         with self.lock:
             own = prof in self.s.get("vpn_original", {}).get("mine", [])
             self.remember(prof)
@@ -433,17 +548,29 @@ class Vpn:
         back = self.wait(self.reach, SETTLE)
         with self.lock:
             for r in self.users(prof):
-                self.done(r, "dropped", "this computer lost the network while it was up, so the agent disconnected it. Timeouts since then say nothing about the customer; "
-                          + ("continue without this VPN" if back else "ask again if you still need it"))
+                self.done(
+                    r,
+                    "dropped",
+                    "this computer lost the network while it was up, so the agent disconnected it. Timeouts since then say nothing about the customer; "
+                    + ("continue without this VPN" if back else "ask again if you still need it"),
+                )
             if back:
                 o = self.s.get("vpn_original", {})
-                self.s.set("vpn_original", {**o, "down": [p for p in o.get("down", []) if p != prof]})      # do not bring it back by itself
+                self.s.set(
+                    "vpn_original", {**o, "down": [p for p in o.get("down", []) if p != prof]}
+                )  # do not bring it back by itself
         if back:
-            self.health("VPN network", f"{prof} cut this computer off from the network, so the agent disconnected it. Investigations go on without it for {KEEP_OFF // 60} minutes"
-                        + ("" if own else ". Connect it again yourself if you need it"))
+            self.health(
+                "VPN network",
+                f"{prof} cut this computer off from the network, so the agent disconnected it. Investigations go on without it for {KEEP_OFF // 60} minutes"
+                + ("" if own else ". Connect it again yourself if you need it"),
+            )
         elif self.is_up(prof):
-            self.since[prof] = self.now()       # still watched, so the next round tries again
-            self.health("VPN network", f"Opsgenie cannot be reached and {prof} could not be disconnected. Disconnect it in the AWS VPN client now")
+            self.since[prof] = self.now()  # still watched, so the next round tries again
+            self.health(
+                "VPN network",
+                f"Opsgenie cannot be reached and {prof} could not be disconnected. Disconnect it in the AWS VPN client now",
+            )
         return back
 
     # ---------------------------------------------------------------- the engineer's own VPN
@@ -463,7 +590,12 @@ class Vpn:
         self.since[prof] = self.now()
         o = self.s.get("vpn_original", {})
         back = prof in o.get("down", [])
-        o = {"mine": sorted({*o.get("mine", []), prof}) if mine and not back else [p for p in o.get("mine", []) if p != prof], "down": [p for p in o.get("down", []) if p != prof]}
+        o = {
+            "mine": sorted({*o.get("mine", []), prof})
+            if mine and not back
+            else [p for p in o.get("mine", []) if p != prof],
+            "down": [p for p in o.get("down", []) if p != prof],
+        }
         self.s.set("vpn_original", o)
         if back and not o["down"]:
             self.health("VPN restore", None)
@@ -472,7 +604,7 @@ class Vpn:
     def restore(self, up):
         o = self.s.get("vpn_original", {})
         down = [p for p in o.get("down", []) if p not in up]
-        if self.s.get("hold_vpn") or not down:          # on hold the engineer decides; the record is dropped
+        if self.s.get("hold_vpn") or not down:  # on hold the engineer decides; the record is dropped
             if o.get("down"):
                 self.s.set("vpn_original", {"mine": [p for p in o.get("mine", []) if p in up], "down": []})
                 self.health("VPN restore", None)
@@ -482,12 +614,16 @@ class Vpn:
             self.start(down[0])
 
     def not_restored(self, prof, why):
-        self.health("VPN restore", f'{prof} was disconnected for an investigation and is not back ({why}). Run: oncall vpn-login "{prof}"')
+        self.health(
+            "VPN restore",
+            f'{prof} was disconnected for an investigation and is not back ({why}). Run: oncall vpn-login "{prof}"',
+        )
         if why.startswith("you connected"):
             self.s.set("vpn_original", {"mine": self.s.get("vpn_original", {}).get("mine", []), "down": []})
             self.health("VPN restore", None)
 
-    # ---------------------------------------------------------------- started by hand: the dashboard and oncall vpn-login
+    # ---------------------------------------------------------------- started by hand: the dashboard and oncall
+    # vpn-login
     def overview(self):
         """What the dashboard shows. drops: the investigations that lose their VPN, and takes: the VPNs that go down, when the engineer switches this one."""
         if not self.present():
@@ -499,9 +635,22 @@ class Vpn:
         up, out = {p for p, st in now.items() if st == "Connected"}, []
         for p, customer in sorted(self.groups.items()):
             takes = [] if p in up else sorted(self.clashes(p) & up)
-            out.append({"name": p, "customer": customer, "status": now.get(p, "Disconnected"), "takes": takes, "drops": sorted({l["tiny"] for q in ([p] if p in up else takes) for l in self.users(q)})})
+            out.append(
+                {
+                    "name": p,
+                    "customer": customer,
+                    "status": now.get(p, "Disconnected"),
+                    "takes": takes,
+                    "drops": sorted({l["tiny"] for q in ([p] if p in up else takes) for l in self.users(q)}),
+                }
+            )
         j, m = self.job, self.s.get("vpn_manual")
-        return {"available": True, "profiles": out, "busy": j["profile"] if j else m["profile"] if m else None, "result": self.s.get("vpn_manual_result")}
+        return {
+            "available": True,
+            "profiles": out,
+            "busy": j["profile"] if j else m["profile"] if m else None,
+            "result": self.s.get("vpn_manual_result"),
+        }
 
     def by_hand(self, prof, on, force=False):
         """The engineer's click. The loop does it, so that nothing else switches at the same time."""
@@ -527,13 +676,17 @@ class Vpn:
         if m.get("check"):
             return self.spawn(lambda: self.answer(m, "check", self.helper.check(prof)))
         if (prof in up) != bool(m.get("off")):
-            return self.answer(m, "disconnected" if m.get("off") else "connected", "it was already " + ("down" if m.get("off") else "up"))
+            return self.answer(
+                m,
+                "disconnected" if m.get("off") else "connected",
+                "it was already " + ("down" if m.get("off") else "up"),
+            )
         busy = [l for p in ({prof} if m.get("off") else self.clashes(prof) & up) for l in self.users(p)]
         if busy and not m.get("force"):
             return self.answer(m, "refused", f"#{busy[0]['tiny']} is using {busy[0]['profile']}")
         for l in busy:
             self.done(l, "dropped", "the engineer switched the VPN by hand; continue without it")
-        self.s.set("vpn_original", {"mine": [], "down": []})            # the engineer chose: nothing to put back
+        self.s.set("vpn_original", {"mine": [], "down": []})  # the engineer chose: nothing to put back
         self.health("VPN restore", None)
         self.keep_off(prof, False)
         if m.get("off"):

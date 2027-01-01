@@ -1,4 +1,5 @@
 """Shared history: SQLite in WAL mode, safe for several agents at once."""
+
 import contextlib, fcntl, json, os, sqlite3, time
 from .kept import read_kept
 from .policy import redact
@@ -22,21 +23,44 @@ def lock(name, wait):
             except OSError:
                 if time.monotonic() >= end:
                     break
-                time.sleep(.2)
+                time.sleep(0.2)
         yield got
 
 
 DEFAULTS = {
-    "poll_seconds": 20, "vpn_auto_login": False, "sso_session": "", "sso_auto_login": True, "sso_when_off": True, "delay_minutes": 3, "max_parallel": 4, "port": 8787,
-    "budget_usd": 3, "group_pages": True, "look_again": True, "ask_repeats": True, "learn_from_close": True, "loose_ends": True,
-    "deadline_minutes": {"P1": 5, "P2": 15, "P3": 20}, "hard_limit_minutes": 30,
-    "model": {"P1": "opus", "P2": "opus", "P3": "sonnet"}, "effort": {"P1": "auto", "P2": "auto", "P3": "auto"},     # auto: the model's own level
-    "team": "SRE Team", "schedule": "SRE Schedule", "opsgenie_keychain": "opsgenie", "opsgenie_region": "eu",
-    "opsgenie_on": True, "pagerduty_on": False, "pagerduty_schedule": "", "pagerduty_keychain": "pagerduty", "pagerduty_region": "eu",      # an empty schedule: the same name as in Opsgenie
-     "web_settings": False, "jira_project": "OPS",
-    "investigator": "headless",                 # headless | p3 | herdr: which alerts are investigated in a Herdr tab
-    "guidance": {},                             # notes: files or folders, skills: folders, inline: skill names, skip: file names
-    "slack_post": "off", "slack": {},           # off | dm_only | on; slack: {"team": "T...", "user": "U...", "channels": ["C...", "C..."]}
+    "poll_seconds": 20,
+    "vpn_auto_login": False,
+    "sso_session": "",
+    "sso_auto_login": True,
+    "sso_when_off": True,
+    "delay_minutes": 3,
+    "max_parallel": 4,
+    "port": 8787,
+    "budget_usd": 3,
+    "group_pages": True,
+    "look_again": True,
+    "ask_repeats": True,
+    "learn_from_close": True,
+    "loose_ends": True,
+    "deadline_minutes": {"P1": 5, "P2": 15, "P3": 20},
+    "hard_limit_minutes": 30,
+    "model": {"P1": "opus", "P2": "opus", "P3": "sonnet"},
+    "effort": {"P1": "auto", "P2": "auto", "P3": "auto"},  # auto: the model's own level
+    "team": "SRE Team",
+    "schedule": "SRE Schedule",
+    "opsgenie_keychain": "opsgenie",
+    "opsgenie_region": "eu",
+    "opsgenie_on": True,
+    "pagerduty_on": False,
+    "pagerduty_schedule": "",
+    "pagerduty_keychain": "pagerduty",
+    "pagerduty_region": "eu",  # an empty schedule: the same name as in Opsgenie
+    "web_settings": False,
+    "jira_project": "OPS",
+    "investigator": "headless",  # headless | p3 | herdr: which alerts are investigated in a Herdr tab
+    "guidance": {},  # notes: files or folders, skills: folders, inline: skill names, skip: file names
+    "slack_post": "off",
+    "slack": {},  # off | dm_only | on; slack: {"team": "T...", "user": "U...", "channels": ["C...", "C..."]}
 }
 
 SCHEMA = """
@@ -58,20 +82,42 @@ CREATE INDEX IF NOT EXISTS r_alert ON refs(alert);
 CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT);
 """
 
-# refs: the copies of an alert, one for each tool that holds it, see sources.py. todo: what that tool did not confirm yet (join: the agent's own acknowledgement, ack: the engineer's answer, back: the hand-back). out: when it paged.
-# back: when it was handed back. hold: when the agent's acknowledgement ends by itself. direct: given to the engineer, so it does not escalate.
-OUTBOX_NEW = ("finding TEXT", "attempts INTEGER DEFAULT 0", "next_try REAL", "detail TEXT", "dest TEXT", "links TEXT", "posted REAL", "cost REAL", "changes INTEGER DEFAULT 0", "hours REAL", "handover REAL")
-ALERTS_NEW = ("settled REAL",                          # when a page was over: closed in Opsgenie, or the engineer said so
-              "follow REAL",                          # since when a follow-up question is worked on; the alert itself stays finished
-              "run TEXT",                             # the investigation that may submit a verdict; an older one is refused
-              "tab TEXT",                             # its terminal in Herdr: address, run and pid
-              "page_failed REAL")                      # the page did not go through; the alert went back to Opsgenie
-ALERTS_NEW += ("muted REAL",                # until when, for an alert that your mute kept from an investigation
-               "held REAL",                 # since when it has no page of its own, see grouping.py
-               "held_by TEXT",              # the alert whose page it joined
-               "handover REAL")             # the end of the shift that left it open, see handover.py
-# What an older database needs once, when it gets the column: old pages are over, and an old command may change something.
-BACKFILL = {"settled REAL": "UPDATE alerts SET settled=COALESCE(answered,paged) WHERE paged<strftime('%s','now')-86400", "changes INTEGER DEFAULT 0": "UPDATE outbox SET changes=1 WHERE kind='command'"}
+# refs: the copies of an alert, one for each tool that holds it, see sources.py. todo: what that tool did not confirm
+# yet (join: the agent's own acknowledgement, ack: the engineer's answer, back: the hand-back). out: when it paged.
+# back: when it was handed back. hold: when the agent's acknowledgement ends by itself. direct: given to the engineer,
+# so it does not escalate.
+OUTBOX_NEW = (
+    "finding TEXT",
+    "attempts INTEGER DEFAULT 0",
+    "next_try REAL",
+    "detail TEXT",
+    "dest TEXT",
+    "links TEXT",
+    "posted REAL",
+    "cost REAL",
+    "changes INTEGER DEFAULT 0",
+    "hours REAL",
+    "handover REAL",
+)
+ALERTS_NEW = (
+    "settled REAL",  # when a page was over: closed in Opsgenie, or the engineer said so
+    "follow REAL",  # since when a follow-up question is worked on; the alert itself stays finished
+    "run TEXT",  # the investigation that may submit a verdict; an older one is refused
+    "tab TEXT",  # its terminal in Herdr: address, run and pid
+    "page_failed REAL",
+)  # the page did not go through; the alert went back to Opsgenie
+ALERTS_NEW += (
+    "muted REAL",  # until when, for an alert that your mute kept from an investigation
+    "held REAL",  # since when it has no page of its own, see grouping.py
+    "held_by TEXT",  # the alert whose page it joined
+    "handover REAL",
+)  # the end of the shift that left it open, see handover.py
+# What an older database needs once, when it gets the column: old pages are over, and an old command may change
+# something.
+BACKFILL = {
+    "settled REAL": "UPDATE alerts SET settled=COALESCE(answered,paged) WHERE paged<strftime('%s','now')-86400",
+    "changes INTEGER DEFAULT 0": "UPDATE outbox SET changes=1 WHERE kind='command'",
+}
 
 
 def filled(c):
@@ -104,7 +150,9 @@ class Store:
         with self.con() as c:
             c.execute("PRAGMA journal_mode=WAL")
             c.executescript(SCHEMA)
-            for table, col in [("outbox", x) for x in OUTBOX_NEW] + [("alerts", x) for x in ALERTS_NEW]:      # added later: an existing database gets them here
+            for table, col in [("outbox", x) for x in OUTBOX_NEW] + [
+                ("alerts", x) for x in ALERTS_NEW
+            ]:  # added later: an existing database gets them here
                 try:
                     c.execute(f"ALTER TABLE {table} ADD COLUMN {col}")
                     if col in BACKFILL:
@@ -133,7 +181,13 @@ class Store:
     def event(self, alert, kind, text):
         """The log of an alert. It never stops what it tells about: a full disk must not keep a page from going out."""
         try:
-            self.x("INSERT INTO events(alert,ts,kind,text) VALUES(?,?,?,?)", alert, time.time(), kind, redact(str(text))[:6000])
+            self.x(
+                "INSERT INTO events(alert,ts,kind,text) VALUES(?,?,?,?)",
+                alert,
+                time.time(),
+                kind,
+                redact(str(text))[:6000],
+            )
         except sqlite3.OperationalError as e:
             print(f"not logged ({e}): {redact(str(text))[:300]}", flush=True)
 
@@ -149,6 +203,11 @@ class Store:
 
 
 class _Closing:
-    def __init__(self, c): self.c = c
-    def __enter__(self): return self.c
-    def __exit__(self, *a): self.c.close()
+    def __init__(self, c):
+        self.c = c
+
+    def __enter__(self):
+        return self.c
+
+    def __exit__(self, *a):
+        self.c.close()

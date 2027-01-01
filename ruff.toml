@@ -1,0 +1,6 @@
+# The layout of all Python files: `uvx ruff@0.15.0 format . module`. CI checks it.
+line-length = 120
+target-version = "py39"
+
+[format]
+quote-style = "preserve"

@@ -1,9 +1,10 @@
 """The settings files, and a last good copy of each for when one is broken."""
+
 import contextlib, json, os, threading
 from .system import ROOT
 
 GOOD = os.path.join(ROOT, "data", "good")
-BROKEN = {}                             # file name -> what is wrong with it, while the last good copy is used
+BROKEN = {}  # file name -> what is wrong with it, while the last good copy is used
 
 
 def read_kept(path):
@@ -25,7 +26,7 @@ def read_kept(path):
         BROKEN[name] = f"{name} cannot be read ({e}). The last good version is used."
         return d
     BROKEN.pop(name, None)
-    with contextlib.suppress(OSError):          # a full disk or a read-only folder: no copy, and nothing else
+    with contextlib.suppress(OSError):  # a full disk or a read-only folder: no copy, and nothing else
         old = None
         if os.path.exists(kept):
             with open(kept, encoding="utf-8") as f:

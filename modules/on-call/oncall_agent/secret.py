@@ -1,10 +1,12 @@
 """Reads a secret at the moment it is used. On a Mac that is the Keychain. Elsewhere, or when ONCALL_SECRETS_DIR is set, it is one file per secret,
 named "<service>.<account>", for example /run/secrets/opsgenie.api_key. No value is ever logged or put into an environment."""
+
 import os, re, stat, subprocess
 from .system import MAC
 
 
-class SecretError(OSError): pass
+class SecretError(OSError):
+    pass
 
 
 def folder():
@@ -18,8 +20,13 @@ def read(service, account):
 
 def from_keychain(service, account):
     try:
-        r = subprocess.run(["/usr/bin/security", "find-generic-password", "-s", service, "-a", account, "-w"], capture_output=True, text=True, timeout=15)
-    except (OSError, subprocess.TimeoutExpired) as e:           # a locked Keychain waits for a person
+        r = subprocess.run(
+            ["/usr/bin/security", "find-generic-password", "-s", service, "-a", account, "-w"],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+    except (OSError, subprocess.TimeoutExpired) as e:  # a locked Keychain waits for a person
         raise SecretError(f"Keychain item {service}/{account} not readable ({type(e).__name__})") from None
     if r.returncode:
         raise SecretError(f"Keychain item {service}/{account} not readable (exit {r.returncode})")
@@ -33,7 +40,7 @@ def from_file(d, service, account):
     p = os.path.join(d, name)
     try:
         with open(p) as f:
-            mode = os.fstat(f.fileno()).st_mode                 # of the file that was opened, so it cannot be swapped in between
+            mode = os.fstat(f.fileno()).st_mode  # of the file that was opened, so it cannot be swapped in between
             if not stat.S_ISREG(mode):
                 raise SecretError(f"secret file {p} is not a normal file")
             if mode & (stat.S_IROTH | stat.S_IWOTH):

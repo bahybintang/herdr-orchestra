@@ -2,12 +2,13 @@
 
 The sources stay where the engineer edits them. sync() keeps a copy, because macOS may stop a background service from reading some folders:
 what cannot be read now is taken from the last good copy, and reported. What was deleted at the source disappears here too."""
+
 import json, os, re, shutil, subprocess, threading, time
 from .store import ROOT, config
 from .system import PATH, need
 
 COPY, KB = os.path.join(ROOT, "guidance"), os.path.join(ROOT, "kb")
-LOCK = threading.RLock()                               # one change of the knowledge clone at a time
+LOCK = threading.RLock()  # one change of the knowledge clone at a time
 INTRO = """
 
 THE ENGINEER'S RULES, NOTES AND SKILLS
@@ -21,7 +22,12 @@ tools: kb_search and history for prior art, opsgenie_history for earlier alerts,
 def settings():
     g = config().get("guidance") or {}
     p = lambda k: [os.path.expanduser(x) for x in g.get(k) or []]
-    return {"notes": p("notes"), "skills": p("skills"), "inline": g.get("inline") or [], "skip": set(g.get("skip") or [])}
+    return {
+        "notes": p("notes"),
+        "skills": p("skills"),
+        "inline": g.get("inline") or [],
+        "skip": set(g.get("skip") or []),
+    }
 
 
 def files(cfg):
@@ -30,7 +36,9 @@ def files(cfg):
     for d in cfg["notes"]:
         names = sorted(os.listdir(d)) if os.path.isdir(d) else [os.path.basename(d)] if os.path.lexists(d) else []
         base = d if os.path.isdir(d) else os.path.dirname(d)
-        out += [(n, os.path.join(base, n)) for n in names if n.endswith(".md") and n != "MEMORY.md" and n not in cfg["skip"]]
+        out += [
+            (n, os.path.join(base, n)) for n in names if n.endswith(".md") and n != "MEMORY.md" and n not in cfg["skip"]
+        ]
     return out
 
 
@@ -48,7 +56,7 @@ def sync():
             bad.append(name)
         if os.path.exists(final):
             index.append(name)
-    if index or not cfg["notes"]:                   # an unreadable folder must not empty the last good list
+    if index or not cfg["notes"]:  # an unreadable folder must not empty the last good list
         with open(os.path.join(COPY, "index.tmp"), "w") as f:
             json.dump(index, f)
         os.replace(os.path.join(COPY, "index.tmp"), os.path.join(COPY, "index.json"))
@@ -58,9 +66,10 @@ def sync():
 def skills():
     """name -> folder. Skill folders come from the config; '*' stands for the installed plugin version."""
     import glob
+
     out = {}
     for pat in settings()["skills"]:
-        for d in sorted(glob.glob(pat), key=lambda p: os.path.getmtime(p)):          # the newest version wins
+        for d in sorted(glob.glob(pat), key=lambda p: os.path.getmtime(p)):  # the newest version wins
             for n in sorted(os.listdir(d)):
                 if os.path.isfile(os.path.join(d, n, "SKILL.md")):
                     out[n] = os.path.join(d, n)
@@ -88,8 +97,14 @@ def text():
     for n in json.loads(read(p)) if os.path.exists(p) else []:
         out.append(f"<note name=\"{n}\">\n{body(read(os.path.join(COPY, n)))}\n</note>")
     sk = skills()
-    out += [f"<skill name=\"{n}\">\n{body(read(os.path.join(sk[n], 'SKILL.md')))}\n</skill>" for n in cfg["inline"] if n in sk]
-    rest = [f"- {n}: {describe(read(os.path.join(d, 'SKILL.md')))}" for n, d in sorted(sk.items()) if n not in cfg["inline"]]
+    out += [
+        f"<skill name=\"{n}\">\n{body(read(os.path.join(sk[n], 'SKILL.md')))}\n</skill>"
+        for n in cfg["inline"]
+        if n in sk
+    ]
+    rest = [
+        f"- {n}: {describe(read(os.path.join(d, 'SKILL.md')))}" for n, d in sorted(sk.items()) if n not in cfg["inline"]
+    ]
     if rest:
         out.append("Other skills you can read with the `skill` tool when one fits:\n" + "\n".join(rest))
     return INTRO + "\n" + "\n\n".join(out) if out else ""
@@ -102,7 +117,11 @@ def show(name, file="SKILL.md"):
         return "no such skill. Known: " + ", ".join(sorted(skills()))
     root, p = os.path.realpath(d), os.path.realpath(os.path.join(d, file))
     if not p.startswith(root + os.sep) or not os.path.isfile(p) or not p.endswith((".md", ".txt", ".json", ".yaml")):
-        return "not found. Files: " + ", ".join(sorted(os.path.relpath(os.path.join(b, f), root) for b, _, fs in os.walk(root) for f in fs if f.endswith(".md"))[:60])
+        return "not found. Files: " + ", ".join(
+            sorted(
+                os.path.relpath(os.path.join(b, f), root) for b, _, fs in os.walk(root) for f in fs if f.endswith(".md")
+            )[:60]
+        )
     return read(p)
 
 
@@ -110,9 +129,16 @@ def pull(kb=KB):
     """Refreshes the read-only knowledge clone. Returns a problem, or None."""
     if not os.path.isdir(os.path.join(kb, ".git")):
         return "the knowledge clone is missing"
-    env = {**{k: os.environ[k] for k in ("HOME", "USER", "SSH_AUTH_SOCK") if k in os.environ}, "PATH": PATH, "GIT_TERMINAL_PROMPT": "0", "GIT_SSH_COMMAND": "ssh -o BatchMode=yes -o ConnectTimeout=10"}
+    env = {
+        **{k: os.environ[k] for k in ("HOME", "USER", "SSH_AUTH_SOCK") if k in os.environ},
+        "PATH": PATH,
+        "GIT_TERMINAL_PROMPT": "0",
+        "GIT_SSH_COMMAND": "ssh -o BatchMode=yes -o ConnectTimeout=10",
+    }
     try:
-        r = subprocess.run([need("git"), "-C", kb, "pull", "--ff-only", "-q"], capture_output=True, text=True, timeout=90, env=env)
+        r = subprocess.run(
+            [need("git"), "-C", kb, "pull", "--ff-only", "-q"], capture_output=True, text=True, timeout=90, env=env
+        )
     except subprocess.TimeoutExpired:
         return "git pull timed out"
     except OSError as e:
@@ -124,10 +150,12 @@ def loop(health, every=600):
     fails = 0
     while True:
         bad = sync()
-        health("Rules and notes", f"not readable by the service, the last copy is used: {', '.join(bad)}" if bad else None)
+        health(
+            "Rules and notes", f"not readable by the service, the last copy is used: {', '.join(bad)}" if bad else None
+        )
         with LOCK:
             why = pull()
         fails = fails + 1 if why else 0
-        if fails in (0, 6):                         # an hour offline is worth a word, one failed pull is not
+        if fails in (0, 6):  # an hour offline is worth a word, one failed pull is not
             health("Team knowledge", f"not refreshed for an hour: {why}" if why else None)
         time.sleep(every)
