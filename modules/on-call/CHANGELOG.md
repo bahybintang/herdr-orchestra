@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Never quiet
+- A settings file that names a deadline, model or effort for one priority no longer takes the others away.
+- A broken `config.json` or `customers.json`: the agent and the watchdog go on with the last good version, and the page says which file is broken.
+- An error in one alert pages that alert and leaves the others alone. When the whole loop keeps failing, the heartbeat stops, so the watchdog hands the alerts back.
+- A full disk no longer keeps a page from going out: the alert rings again in its own tool.
+- No text of an alert can close the block that marks it as data.
+
 ### Changed
 - The web page is one design with Herdr, after [T3 Code](https://github.com/pingdotgg/t3code): one list with everything, what you open beside it, one Settings window, one page for the connections, light and dark. On a phone the list is the first page. New on it: repeated bugs, mutes, your opinion on a page, joined alerts, the handover, and the agents of an alert.
 - A function whose program is missing (crew, VPN, AWS login, Tailscale, TailRemote, Slack) is left out of the web page and its settings.

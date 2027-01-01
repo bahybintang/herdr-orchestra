@@ -1,8 +1,9 @@
 """On-call service. No AI in here: it acks, starts one agent per alert, calls the engineer, and cleans up after failures."""
-import contextlib, json, os, re, signal, subprocess, sys, threading, time, uuid
+import contextlib, json, os, re, signal, sqlite3, subprocess, sys, threading, time, uuid
 from concurrent.futures import ThreadPoolExecutor
 from . import answer, claude_models, grouping, guidance, handover, knowledge, repeats, sources, web
 from .customers import VPN_GROUPS
+from .kept import BROKEN
 from .ops import OpsError
 from .policy import redact
 from .slack import Slack
@@ -41,6 +42,7 @@ class Service:
         self.follow = (lambda r, text: launch(r)) if launch else self.headless
         self.procs, self.lock, self.hlock, self.fail, self.stopping = {}, threading.RLock(), threading.Lock(), {}, False
         self.pairs = threading.Lock()
+        self.odd, self.rang, self.bad_since = {}, {}, None      # errors that were told, alerts that ring again because nothing could be written, since when rounds fail
         self.slack = Slack(self.s, clock)
         self.prim, self.last_primary, self.tend_at, self.answer_at, self.settle_at, self.retry_at = {}, None, 0, 0, 0, {}
         self.pushed = {}                # page -> [time of the last app alert, how many, confirmed by the phone ("sent": PagerDuty cannot say), how much later it rings]
@@ -466,6 +468,18 @@ class Service:
 
     # ---------------------------------------------------------------- calling
     def page(self, r, why):
+        """Calls the engineer. A page does not depend on the disk: when it cannot be written down, the alert rings again in its own tool."""
+        if self.now() - self.rang.get(r["id"], -1e9) < 300:
+            return
+        try:
+            self.page_(r, why)
+        except sqlite3.Error as e:
+            self.rang[r["id"]] = self.now()
+            print(f"#{r['tiny']} could not be written down ({e}), so it rings again in {self.tools(r)}", flush=True)
+            self.o.ring(r["id"], redact("On-call agent: " + why))
+            self.notify(f"PAGED {r['priority']} {r['customer']}", why)
+
+    def page_(self, r, why):
         if r["paged"] or r["state"] == "released" or grouping.quiet(self, r):
             return
         failed = False
@@ -564,23 +578,37 @@ class Service:
             except OSError:
                 pass
 
+    def told(self, what, e):
+        """An error that comes back every two seconds is said once an hour."""
+        k = f"{what}: {type(e).__name__}: {e}"
+        if self.now() - self.odd.get(k, -1e9) >= 3600:
+            self.odd[k] = self.now()
+            self.log(f"error in {k}")
+
+    def deadline(self, r, now):
+        age = (now - r["acked"]) / 60
+        if r["verdict"]:
+            self.decide(r)
+        elif age >= self.cfg["deadline_minutes"][r["priority"]] and not r["paged"]:
+            if r["priority"] in ("P1", "P2"):
+                self.page(r, f"No clear answer after {age:.0f} minutes, still investigating: {r['title']}")
+            else:
+                self.s.update(r["id"], verdict="unsure", confidence="low", summary="Ran out of time before a clear answer.")
+                self.kill(r["id"]) if r["id"] in self.procs else self.force_end(r)
+        if age >= self.cfg["hard_limit_minutes"]:
+            self.kill(r["id"]) if r["id"] in self.procs else self.force_end(r)
+
     def deadlines(self):
         now = self.now()
         if now - self.tend_at >= 10:
             self.tend_at = now
             self.o.tend(self.minutes)
         for r in self.s.q(f"SELECT * FROM alerts WHERE state IN {UNFINISHED} AND lead IS NULL"):
-            age = (now - r["acked"]) / 60
-            if r["verdict"]:
-                self.decide(r)
-            elif age >= self.cfg["deadline_minutes"][r["priority"]] and not r["paged"]:
-                if r["priority"] in ("P1", "P2"):
-                    self.page(r, f"No clear answer after {age:.0f} minutes, still investigating: {r['title']}")
-                else:
-                    self.s.update(r["id"], verdict="unsure", confidence="low", summary="Ran out of time before a clear answer.")
-                    self.kill(r["id"]) if r["id"] in self.procs else self.force_end(r)
-            if age >= self.cfg["hard_limit_minutes"]:
-                self.kill(r["id"]) if r["id"] in self.procs else self.force_end(r)
+            try:
+                self.deadline(r, now)
+            except Exception as e:                      # one alert that cannot be handled takes nothing from the others, and it pages
+                self.told(f"#{r['tiny']}", e)
+                self.page(r, f"The on-call agent has a problem with this alert, so look at it yourself: {r['title']}")
         for r in self.s.q("SELECT id FROM alerts WHERE follow<?", now - self.cfg["hard_limit_minutes"] * 60):
             self.kill(r["id"]) if r["id"] in self.procs else self.follow_ended(r["id"], "it ran out of time")
         if now - self.answer_at >= 10:          # an ack on the phone, by anyone on the team, is the answer
@@ -660,9 +688,40 @@ class Service:
         return on
 
     def step(self):
-        self.schedule()
-        grouping.watch(self)
-        self.deadlines()
+        """One part that fails does not keep the next one from running: the deadlines come last, and they are what pages."""
+        bad = None
+        for part in (self.schedule, lambda: grouping.watch(self), self.deadlines):
+            try:
+                part()
+            except Exception as e:
+                bad = e
+                self.told("the loop", e)
+        if bad:
+            raise bad
+
+    def round(self, tick):
+        """One turn of the loop. The heartbeat comes only after a turn in which everything worked: when errors stay, the watchdog hands the alerts back
+        and restores the notification rules. After that a new try comes every 5 minutes, so that duty does not go on and off all the time."""
+        bad, alive = False, (lambda: None) if self.bad_since else self.beat          # first too: a turn can take a while, and after a sleep the watchdog looks at once
+        for part in (alive, lambda: self.health("Settings file", " ".join(BROKEN.values()) or None), tick, self.step):
+            try:
+                part()
+            except Exception as e:                      # a bug must not stop the loop
+                bad = True
+                self.told("the loop", e)
+        if not bad:
+            try:
+                self.beat()
+                self.bad_since = None
+                return True
+            except sqlite3.Error as e:
+                self.told("the loop", e)
+        self.bad_since = self.bad_since or self.now()
+        return False
+
+    def lost(self):
+        """Rounds fail for so long that the watchdog has taken over."""
+        return bool(self.bad_since) and self.now() - self.bad_since > SILENT
 
     def beat(self):
         """A long silence means that nobody watched the alerts: the Mac slept, or the service was down. The page says so for a day."""
@@ -711,21 +770,24 @@ class Service:
         threading.Thread(target=web.keep_open, args=(self.health,), daemon=True).start()
         knowledge.resume(self.s)
         nxt, awake = 0, None
+
+        def tick():
+            nonlocal nxt, awake
+            if time.time() < nxt:
+                return
+            nxt = time.time() + (300 if self.lost() else self.cfg["poll_seconds"])
+            on = self.tick()
+            on = on or bool(web.EXPOSED["srv"])             # a sleeping Mac cannot be reached
+            if on and find("caffeinate") and (awake is None or awake.poll() is not None):
+                awake = subprocess.Popen([need("caffeinate"), "-is", "-w", str(os.getpid())])
+            elif not on and awake:
+                awake.terminate()
+                awake = None
         while not self.stopping:
             try:
-                self.beat()
-                if time.time() >= nxt:
-                    nxt = time.time() + self.cfg["poll_seconds"]
-                    on = self.tick()
-                    on = on or bool(web.EXPOSED["srv"])             # a sleeping Mac cannot be reached
-                    if on and find("caffeinate") and (awake is None or awake.poll() is not None):
-                        awake = subprocess.Popen([need("caffeinate"), "-is", "-w", str(os.getpid())])
-                    elif not on and awake:
-                        awake.terminate()
-                        awake = None
-                self.step()
-            except Exception as e:                      # a bug must not stop the loop; the watchdog covers a hang
-                self.log(f"loop error: {type(e).__name__}: {e}")
+                self.round(tick)
+            except Exception as e:                      # not even the error could be written down; the watchdog covers it
+                print(f"loop error: {type(e).__name__}: {e}", flush=True)
             time.sleep(2)
         if self.now() - self.s.get("restarting", 0) < 90:           # a new version: it is back in seconds and goes on with its alerts
             self.log("the service restarts")

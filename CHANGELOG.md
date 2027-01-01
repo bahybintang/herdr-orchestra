@@ -4,6 +4,15 @@ What changed for the people who use Herdr Orchestra. The on-call agent has [its 
 
 Update: `git pull`, then `./module install <name>` for each part you use. Each install prints how to go back.
 
+## 1.0.2, 1 January 2027
+
+On-call:
+
+- A gap or a typo in its settings no longer stops a page. Missing values are filled in, and a broken file is replaced by its last good version, also for the watchdog.
+- An error in one alert pages that alert. An error that stays makes the watchdog hand everything back.
+- A full disk no longer keeps a page from going out.
+- The README says what a power loss means for alerts that were acknowledged in Opsgenie.
+
 ## 1.0.1, 1 January 2027
 
 - The text for the worker that approves pull requests (off by default) now names the switch in Settings as the user's word, and nothing else.

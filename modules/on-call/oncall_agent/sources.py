@@ -348,6 +348,16 @@ class Sources:
             raise last
         return False
 
+    def ring(self, aid, why):
+        """The last way out, when nothing can be written down: each copy rings again in its own tool. True when one did."""
+        rang = False
+        for r in self.refs(aid):
+            try:
+                rang = self.c[r["source"]].unack(r["id"], why) is not False or rang
+            except OpsError as e:
+                print(f"{NAMES[r['source']]} did not take it back: {e}", flush=True)
+        return rang
+
     def late(self, aid):
         """How much later than an Opsgenie page this one rings."""
         rs = self.refs(aid)

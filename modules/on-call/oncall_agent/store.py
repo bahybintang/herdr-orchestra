@@ -1,5 +1,6 @@
 """Shared history: SQLite in WAL mode, safe for several agents at once."""
 import contextlib, fcntl, json, os, sqlite3, time
+from .kept import read_kept
 from .policy import redact
 from .system import ROOT
 
@@ -73,13 +74,17 @@ ALERTS_NEW += ("muted REAL",                # until when, for an alert that your
 BACKFILL = {"settled REAL": "UPDATE alerts SET settled=COALESCE(answered,paged) WHERE paged<strftime('%s','now')-86400", "changes INTEGER DEFAULT 0": "UPDATE outbox SET changes=1 WHERE kind='command'"}
 
 
-def config():
-    c = dict(DEFAULTS)
-    p = os.environ.get("ONCALL_CONFIG") or os.path.join(ROOT, "config.json")
-    if os.path.exists(p):
-        with open(p) as f:
-            c.update(json.load(f))
+def filled(c):
+    """A group with a value for each priority is filled up with the defaults, so that a file that names one priority does not take the others away."""
+    for k in ("deadline_minutes", "model", "effort"):
+        mine, fit = c.get(k) if isinstance(c.get(k), dict) else {}, (int, float) if k == "deadline_minutes" else str
+        c[k] = {**DEFAULTS[k], **{p: v for p, v in mine.items() if isinstance(v, fit) and not isinstance(v, bool)}}
     return c
+
+
+def config():
+    p = os.environ.get("ONCALL_CONFIG") or os.path.join(ROOT, "config.json")
+    return filled({**DEFAULTS, **(read_kept(p) if os.path.exists(p) else {})})
 
 
 def port():
@@ -126,7 +131,11 @@ class Store:
             return c.execute(sql, a).rowcount
 
     def event(self, alert, kind, text):
-        self.x("INSERT INTO events(alert,ts,kind,text) VALUES(?,?,?,?)", alert, time.time(), kind, redact(str(text))[:6000])
+        """The log of an alert. It never stops what it tells about: a full disk must not keep a page from going out."""
+        try:
+            self.x("INSERT INTO events(alert,ts,kind,text) VALUES(?,?,?,?)", alert, time.time(), kind, redact(str(text))[:6000])
+        except sqlite3.OperationalError as e:
+            print(f"not logged ({e}): {redact(str(text))[:300]}", flush=True)
 
     def update(self, alert, **kw):
         self.x(f"UPDATE alerts SET {','.join(k + '=?' for k in kw)} WHERE id=?", *kw.values(), alert)

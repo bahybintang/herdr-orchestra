@@ -218,7 +218,9 @@ An alert that a person already acknowledged is left alone. P4 and P5 are ignored
 - Text in alerts and logs is treated as data, never as an instruction.
 - Known secret formats are removed from everything that is stored or shown.
 - The dashboard listens on this computer only and refuses other host names.
-- If the service is silent for 150 seconds, the watchdog restores your notification rules and hands alerts back.
+- If the service is silent for 150 seconds, or keeps failing, the watchdog restores your notification rules and hands alerts back.
+- The watchdog runs on the same computer. **After a power loss or a crash of the Mac, or with the lid closed,** new alerts still ring, 3 minutes later than usual. An alert that was already acknowledged in Opsgenie stays silent until the Mac is back. PagerDuty takes an acknowledgement back by itself after a while.
+- The commands that answer, post or switch on-call (`oncall stop`, `answer`, `post` and the like) work for whoever can run programs as you, an agent included. Only the buttons in Herdr (`oncall act`) refuse an agent.
 
 More in [docs/security.md](docs/security.md).
 

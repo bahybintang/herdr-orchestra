@@ -107,7 +107,7 @@ def access_notes(customer):
 def head(row):
     a = json.loads(row["payload"])
     keep = {k: a.get(k) for k in ("tinyId", "message", "description", "priority", "status", "createdAt", "lastOccurredAt", "count", "source", "entity", "tags", "details", "alias")}
-    data = json.dumps(keep, indent=1, ensure_ascii=False)[:14000].replace("</alert_data>", "")
+    data = json.dumps(keep, indent=1, ensure_ascii=False)[:14000].replace("</", "<\\/")       # the same JSON, and no text in it can close the block
     return f"Customer: {row['customer']}\n\nACCESS\n{access_notes(row['customer'])}\n\n<alert_data>\n{data}\n</alert_data>\n\n"
 
 
