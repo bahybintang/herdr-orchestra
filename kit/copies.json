@@ -1,7 +1,7 @@
 {
  "mods/orchestra": ["ui.js", "common.js", "util.js", "base.js", "reading.js", "page.js", "forms.js", "icons"],
  "mods/orchestra-side": ["ui.js", "common.js", "util.js"],
- "crew/bin": ["claude_models.py"],
+ "crew/bin": ["claude_models.py", "contract.py"],
  "modules/on-call/mods/orchestra-oncall": ["ui.js", "common.js", "base.js", "reading.js", "page.js", "forms.js", "icons"],
  "modules/on-call/oncall_agent": ["claude_models.py"],
  "modules/github-prs/mods/orchestra-prs": ["ui.js", "common.js", "base.js", "reading.js", "page.js", "forms.js", "outside.js", "outside.py", "icons"],

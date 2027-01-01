@@ -7,6 +7,7 @@
   ./module on <name>         bring it back
   ./module remove <name>     off, and forget its program files (a copy is kept). Its settings and data stay
   ./module pull <name>       copy what was changed in the installed files back into this repo
+  ./module check [name]      does a module keep to what crew expects of it (docs/modules.md)
   ./module build [--check]   copy the shared parts of kit/ into each module, or only check that they are equal
 
 The Herdr part of a module has the form of Herdr's own home: mods/, and if it needs them layouts/, themes/ and keys.json. What Herdr does not load is named in module.json.
@@ -72,6 +73,29 @@ def build(check=False):
                     if not check: os.remove(f"{REPO}/{to}/{name}/{f}")
     if check and odd: die("Not the same as in kit/. Change kit/, then run ./module build:\n  " + "\n  ".join(odd))
     print("Equal to kit/." if check else f"{len(odd)} files copied from kit/.")
+
+
+ABOUT = ("title", "files", "once", "folders", "links", "services", "made", "needs", "may_stop", "leave_layout", "renamed", "after")  # what module.json can say
+
+def check(names_):
+    """Each module against kit/contract.py, which crew also reads with, and whether what it names is there."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("contract", f"{REPO}/kit/contract.py"); contract = importlib.util.module_from_spec(spec); spec.loader.exec_module(contract); bad, ids = [], {}
+    for name in names_:
+        m = Module(name); say = lambda *why: bad.extend(f"{name}: {w}" for w in why)
+        say(*(f"module.json: {k} is not known" for k in m.about if k not in ABOUT), *(f"module.json: {f} does not exist" for f in [*m.about.get("files", {}), *m.about.get("once", {}), *(s for s in m.about.get("services", {}).values() if s)] if not os.path.isfile(f"{m.dir}/{f}")))
+        if not m.mods: say("it has no folder in mods/")
+        for mod in m.mods:
+            at = f"{m.herdr}/mods/{mod}"; ps, wrong = contract.pages(load(f"{at}/mod.json", {}), mod); say(*(f"{mod}/mod.json: {w}" for w in wrong))
+            for p in ps:
+                if p["id"] in ids: say(f"{p['id']}: {ids[p['id']]} has a page with this id too")
+                ids[p["id"]] = name; icon = f"kit/icons/{p['icon']}.svg"
+                if not os.path.isfile(f"{REPO}/{icon}"): say(f"{p['id']}: no picture {icon}")
+                if p.get("mark") and not os.path.isfile(f"{m.herdr}/{p['mark']}"): say(f"{p['id']}: no picture {p['mark']}")
+                for k in ("act", "points", "status", "read", "ask", "cost"):
+                    say(*(f"{p['id']}: {k} names {x}, which does not exist" for x in p.get(k, []) if x.startswith("{mod}/") and not os.path.isfile(x.replace("{mod}", at))))
+    if bad: die("\n".join(bad))
+    print(f"{', '.join(names_)}: as crew expects, version {contract.VERSION}.")
 
 
 class Module:
@@ -395,7 +419,8 @@ def names(): return sorted([*(["crew"] if os.path.isdir(f"{REPO}/crew") else [])
 def main():
     if sys.version_info < (3, 9): die("Python 3.9 or newer is needed.")
     a = sys.argv[1:] or ["help"]; do = a[0]
-    if do in ("install", "pull", "build") and REPO == os.path.realpath(PROGRAM): die("This copy only turns modules on and off. Use ./module in the repository.")
+    if do in ("install", "pull", "build", "check") and REPO == os.path.realpath(PROGRAM): die("This copy only turns modules on and off. Use ./module in the repository.")
+    if do == "check": return check(a[1:] or names())
     if do == "build": return build(a[1:] == ["--check"])
     if do == "list" and a[1:] == ["--json"]:
         ms = [Module(n) for n in names()]

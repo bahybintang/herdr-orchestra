@@ -7,7 +7,7 @@ import { followFeeds } from "./feeds.js";
 import { INBOX, OPEN } from "./open.js";
 import { pages } from "./pages.js";
 import { Search } from "./search.js";
-import { ORDER, mark, typeName } from "./source.js";
+import { ORDER, SOURCES, mark, typeName } from "./source.js";
 import { SLIM } from "./page.js";
 import { EDGE, R, button, empty, group, icon, letters, loading, text } from "./ui.js";
 import { crew, cut, follow, hold, hue, tid, toMain, two, view, PAGE_ } from "./util.js";
@@ -47,7 +47,7 @@ export class Sheet extends Search {
 
   // What the filter button offers: [id, name, count].
   tabs() {
-    if (this.page === INBOX) return [["all", "All", ORDER.reduce((n, s) => n + this.kinds[s], 0)], ...ORDER.map((s) => [s, typeName(s), this.kinds[s]])]; // what needs the user, whatever is chosen or typed
+    if (this.page === INBOX) return [["all", "All", ORDER.reduce((n, s) => n + this.kinds[s], 0)], ...ORDER.filter((s) => s !== "other" || this.kinds[s]).map((s) => [s, typeName(s), this.kinds[s]])]; // what needs the user, whatever is chosen or typed
     if (this.page === "History") return [["all", "All customers"], ...[...new Set(this.past.tasks.map((x) => x.customer))].sort().map((n) => [n, n]), [this.CHATS, "Orchestrator chats"]];
     return [];
   }
@@ -74,7 +74,7 @@ export class Sheet extends Search {
     if (r.gone) return [];
     if (r.i?.options.length) return same(r.i.options);
     if (r.i?.source === "slack") return [["Look into it and draft a reply for me", "Look into this and draft a reply for me. Do not send it."], ["Start a worker on it, investigate only", "Start a worker on this: investigate only, change nothing."]];
-    if (r.i?.source === "jira") return [["Start a worker: investigate only", "Start a worker on this ticket: investigate only, change nothing and do not write to Jira."], ["Start a worker: up to a pull request", "Start a worker on this ticket: up to an open pull request. Do not merge, deploy or write to Jira."]];
+    if (r.i && SOURCES[r.i.source]?.of?.choices) return SOURCES[r.i.source].of.choices;
     return [];
   }
 

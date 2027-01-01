@@ -4,6 +4,15 @@ What changed for the people who use Herdr Orchestra. The on-call agent has [its 
 
 Update: `git pull`, then `./module install <name>` for each part you use. Each install prints how to go back.
 
+## 1.1.0, 1 January 2027
+
+For who writes a module:
+
+- What crew expects of a module has a version (1) and one set of rules, `kit/contract.py`. `./module check` tells what is wrong before the install; `crew pages` and `crew status` tell it after.
+- A module's items in the Inbox bring their own name, colour, picture and ready answers, as Jira does. crew no longer knows Jira or on-call by name there.
+- `crew look <page>` lets the orchestrator ask any module for its list.
+- A mistake in one module or its feed no longer hides the page or the items of the others.
+
 ## 1.0.3, 1 January 2027
 
 - When crew's recorder stops, the line above the icons says since when your work is not followed, with a button to start it again. `crew restart` does the same, and `crew status` says what is wrong.
