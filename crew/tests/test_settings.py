@@ -1,20 +1,18 @@
 """python3 crew/tests/test_settings.py: crew's settings, read, checked and saved. Only in a folder of its own."""
-import argparse, contextlib, glob, io, json, os, subprocess, sys, tempfile, threading, time, unittest
+import argparse, contextlib, glob, io, json, os, re, subprocess, sys, tempfile, threading, time, unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_fetch import HERE, crew
 
-WAS = {"trusted_folders": ["~/Documents/Work", "~/Documents/Personal"], "max_working": 10, "worker_model": "claude-opus-5-6", "simple_model": "claude-odd-1", "remote_control": True, "slack_workspace": "T0AAAAAAA", "slack_skip": ["bot hub"], "slack_groups_skip": [], "mine": {"kept": [1]}}
+WAS = {"trusted_folders": ["~/Documents/Work", "~/Documents/Personal"], "max_working": 10, "worker_model": "claude-opus-5-6", "simple_model": "claude-odd-1", "remote_control": True, "slack_skip": ["bot hub"], "mine": {"kept": [1]}}
 GOOD = {"max_working": ("3", 3), "worker_model": ("claude-sonnet-5-6", None), "simple_model": ("claude-haiku-5-5", None), "hands_off_minutes": ("20", 20), "adopt": ("true", True), "main_model": ("claude-opus-5-5", None), "main_effort": ("max", None), "worker_effort": ("xhigh", None), "simple_effort": ("low", None), "auto_fresh": ("true", True), "away_hours": ("5", 5), "remote_control": ("false", False),
-        "fetch_minutes": ("15", 15), "sort": ("false", False), "sort_minutes": ("60", 60), "sort_model": ("claude-sonnet-5-6", None), "slack": ("false", False), "slack_skip": ("bot hub\nKim Park\nNew App", ["bot hub", "U0KIM0001", "new app"]), "slack_groups_skip": ("@ops-team", ["S0OPS0001"]), "slack_groups_bots": ("true", True),
-        "slack_workspace": ("T0BBBBBBB", None), "slack_host": ("b.slack.com", None), "pr_clear": ("false", False), "pr_worker": ("true", True), "pr_folder": ("~/Documents/Work/PRs", None)}
+        "fetch_minutes": ("15", 15), "sort": ("false", False), "sort_minutes": ("60", 60), "sort_model": ("claude-sonnet-5-6", None)}
 WRONG = {"max_working": ["0", "1000", "", "ten", "1.5", "-1", "1e2"], "worker_model": ["", "claude-opus-99", "x"], "simple_model": [""], "hands_off_minutes": ["0", "1441"], "adopt": ["yes", ""], "main_model": [""], "main_effort": ["", "huge"], "worker_effort": ["", "huge"], "simple_effort": [""], "auto_fresh": ["1"], "away_hours": ["0", "169"], "remote_control": ["on"], "fetch_minutes": ["0", "1441", "2,5"],
-         "sort": ["no"], "sort_minutes": ["0", "1441"], "sort_model": [""], "slack": ["x"], "slack_skip": ["x" * 81], "slack_groups_skip": ["nobody"], "slack_groups_bots": ["maybe"], "slack_workspace": ["", "acme"], "slack_host": ["", "x"], "pr_clear": [""], "pr_worker": ["x"], "pr_folder": ["", "/etc", "~/Documents/Work/../../x", "~/Downloads"]}
+         "sort": ["no"], "sort_minutes": ["0", "1441"], "sort_model": [""]}
 
 class T(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp(); [os.makedirs(f"{self.d}/{x}") for x in ("view", "journal", "logs")]; self.c = crew(self.d); self.c.by_agent = lambda: False; self.write(WAS)
-        json.dump({"next": 1, "tasks": {}, "main": None, "mains": [], "outbox": [], "slack_me": "U0ME00001", "slack_names": {"U0ME00001": "Me", "U0KIM0001": "Kim Park", "U0SAM0001": "Sam Lee"}, "inbox": {}}, open(self.c.STATE, "w"))
-        json.dump({"at": 1, "groups": {"S0OPS0001": {"handle": "ops-team", "mine": True}, "S0HR00001": {"handle": "hr", "mine": False}}}, open(f"{self.d}/view/.slack-groups.json", "w"))
+        json.dump({"next": 1, "tasks": {}, "main": None, "mains": [], "outbox": [], "inbox": {}}, open(self.c.STATE, "w"))
     def write(self, d): open(self.c.CONFIG, "w").write(d if isinstance(d, str) else json.dumps(d, indent=2) + "\n")
     def file(self): return json.load(open(self.c.CONFIG))
     def raw(self): return open(self.c.CONFIG, "rb").read()
@@ -38,7 +36,7 @@ class T(unittest.TestCase):
         for k, texts in WRONG.items():
             for x in texts:
                 with self.subTest(k, text=x): code, said = self.set({k: x}); self.assertEqual(code, 1); self.assertIn(self.c.FIELDS[k]["label"], said); self.assertEqual(self.raw(), raw)
-        self.assertEqual(self.set({"max_working": "5", "slack_host": ""})[0], 1); self.assertEqual(self.raw(), raw)  # all or nothing
+        self.assertEqual(self.set({"max_working": "5", "sort_minutes": ""})[0], 1); self.assertEqual(self.raw(), raw)  # all or nothing
         self.assertEqual(self.set({"other": "1"})[0], 1); self.assertEqual(self.set({})[0], 1); self.assertEqual(self.raw(), raw)
     def test_agents_are_refused(self):
         self.c.by_agent = lambda: True; raw = self.raw(); code, said = self.set({"max_working": "5"}); self.assertEqual(code, 1); self.assertIn("Only the user", said); self.assertEqual(self.raw(), raw)
@@ -66,10 +64,8 @@ class T(unittest.TestCase):
         self.assertEqual(self.set({"module:jira": "false"}, {"module:jira": "true"})[0], 0); self.assertEqual(self.form()["module:jira"]["value"], "false"); self.assertEqual(self.raw(), raw)
         code, said = self.set({"module:on-call": "false"}); self.assertEqual(code, 1); self.assertIn("in work", said)
         ran.clear(); [self.assertEqual(self.set(v, w)[0], 1) for v, w in (({"module:crew": "false"}, {}), ({"module:jira": "x"}, {}), ({"module:jira": "true"}, {"module:jira": "true"}))]; self.c.by_agent = lambda: True; self.assertEqual(self.set({"module:jira": "true"})[0], 1); self.assertEqual({a[0] for a in ran}, {"list"})
-    def test_company_values_are_never_a_default(self):
-        self.assertEqual([self.c.DEFAULTS[k] for k in ("slack_workspace", "slack_host")], [None] * 2)
-        with open(self.c.CONFIG, "w") as f: f.write("{}")
-        v = {f["key"]: f["value"] for g in self.c.settings_form()["groups"] for f in g["fields"]}; self.assertEqual([v["slack_workspace"], v["slack_host"]], [""] * 2)
+    def test_no_other_service_is_named(self):  # those settings are in the modules, and what is left of them in the file stays
+        self.assertFalse([k for k in self.c.FIELDS if re.search("slack|pr_|jira|mail", k)]); self.set({"max_working": "4"}); self.assertEqual(self.file()["slack_skip"], ["bot hub"])
     def test_effort_beside_its_model(self):
         f = self.form(); self.assertEqual((f["worker_effort"]["value"], f["worker_effort"]["beside"], f["worker_effort"]["options"][0], len(f["worker_effort"]["options"])), ("auto", "worker_model", ["auto", "Standard (medium)"], 6)); self.assertEqual(f["simple_effort"]["options"], [["auto", "Standard"]])  # a model it does not know
         raw = self.raw(); code, said = self.set({"simple_effort": "low"}); self.assertEqual((code, self.raw()), (1, raw)); self.assertIn("does not have the level Low", said)
@@ -98,16 +94,7 @@ class T(unittest.TestCase):
         self.assertEqual([p.wait(30) for p in ps], [0] * 5); d = self.file(); self.assertEqual({k: str(d[k]) for k in keys}, keys); self.assertEqual(d["mine"], WAS["mine"])
     def test_the_form(self):
         f = self.form(); self.assertEqual(f["simple_model"]["options"][-1], ["claude-odd-1"] * 2)  # by hand, not in the list
-        self.assertEqual(f["slack_skip"]["names"]["U0KIM0001"], "Kim Park"); self.assertNotIn("U0ME00001", f["slack_skip"]["known"]); self.assertEqual(f["slack_groups_skip"]["known"], ["S0OPS0001"]); self.assertEqual(f["slack_groups_skip"]["names"]["S0OPS0001"], "@ops-team")
-        self.write({**WAS, "max_working": 2, "slack_skip": None}); f = self.form(); self.assertEqual((f["max_working"]["value"], f["slack_skip"]["value"]), ("2", ""))
-    def test_a_new_workspace_is_read_afresh(self):
-        self.set({"slack_workspace": "T0BBBBBBB"}); s = self.c.peek_state(); self.assertNotIn("slack_me", s); self.assertFalse(os.path.exists(f"{self.d}/view/.slack-groups.json"))
-    def test_senders_left_out_by_name_and_by_id(self):
-        self.set({"slack_skip": "bot hub\nKim Park"}); c = self.c; now = time.time()
-        msg = lambda n, **k: {"ts": f"{now + n}", "channel": {"id": f"C{n}", "name": "x"}, "permalink": f"https://x/{n}", "text": "hello", **k}
-        hits = [msg(1, username="Bot Hub"), msg(2, user="U0KIM0001", username="kim"), msg(3, user="U0SAM0001", username="sam"), msg(4, username="Other App")]
-        c.slack_groups = lambda *a: ({}, []); c.ask_json = lambda *a, **k: {"matches": hits if str(a[3]).startswith("<@") else []}
-        self.assertEqual([m["fields"]["name"] for m in c.fetch_slack(c.peek_state())[2]], ["Sam Lee", "Other App"])
+        self.write({**WAS, "max_working": 2}); self.assertEqual(self.form()["max_working"]["value"], "2")
     def test_sort_off_keeps_the_rest(self):
         with contextlib.redirect_stdout(io.StringIO()): self.c.cmd_sort(argparse.Namespace(do="off"))
         self.assertEqual(self.file(), {**WAS, "sort": False})

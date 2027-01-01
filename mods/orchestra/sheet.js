@@ -73,7 +73,6 @@ export class Sheet extends Search {
     const same = (list) => list.map((o) => [o, o]);
     if (r.gone) return [];
     if (r.i?.options.length) return same(r.i.options);
-    if (r.i?.source === "slack") return [["Look into it and draft a reply for me", "Look into this and draft a reply for me. Do not send it."], ["Start a worker on it, investigate only", "Start a worker on this: investigate only, change nothing."]];
     if (r.i && SOURCES[r.i.source]?.of?.choices) return SOURCES[r.i.source].of.choices;
     return [];
   }

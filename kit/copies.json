@@ -6,5 +6,7 @@
  "modules/on-call/oncall_agent": ["claude_models.py"],
  "modules/github-prs/mods/orchestra-prs": ["ui.js", "common.js", "base.js", "reading.js", "page.js", "forms.js", "outside.js", "outside.py", "icons"],
  "modules/jira/mods/orchestra-jira": ["ui.js", "common.js", "base.js", "reading.js", "page.js", "forms.js", "outside.js", "outside.py", "icons"],
+ "modules/slack/mods/orchestra-slack": ["outside.py"],
+ "modules/drafts/mods/orchestra-drafts": ["outside.py"],
  "modules/claude-usage/mods/orchestra-usage": ["ui.js", "common.js", "base.js", "reading.js", "page.js", "outside.py", "icons"]
 }

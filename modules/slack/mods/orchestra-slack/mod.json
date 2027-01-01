@@ -1,0 +1,60 @@
+{
+ "place": "none",
+ "title": "Slack",
+ "crew": {
+  "version": 1,
+  "pages": [
+   {
+    "id": "slack",
+    "title": "Slack",
+    "icon": "message-square",
+    "order": 35,
+    "hidden": true,
+    "tone": "ansi5",
+    "mark": "mods/orchestra-slack/mark.svg",
+    "read": [
+     "/usr/bin/python3",
+     "-I",
+     "{mod}/slack.py",
+     "read"
+    ],
+    "ask": [
+     "/usr/bin/python3",
+     "-I",
+     "{mod}/slack.py"
+    ],
+    "settings": {
+     "read": [
+      "/usr/bin/python3",
+      "-I",
+      "{mod}/slack.py",
+      "form"
+     ],
+     "save": [
+      "/usr/bin/python3",
+      "-I",
+      "{mod}/slack.py",
+      "act",
+      "-",
+      "settings"
+     ],
+     "with": "crew"
+    },
+    "rows": {
+     "file": "~/.local/share/herdr-modules/slack/rows.json",
+     "inbox": true
+    },
+    "choices": [
+     [
+      "Look into it and draft a reply for me",
+      "Look into this and draft a reply for me. Do not send it."
+     ],
+     [
+      "Start a worker on it, investigate only",
+      "Start a worker on this: investigate only, change nothing."
+     ]
+    ]
+   }
+  ]
+ }
+}

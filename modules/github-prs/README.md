@@ -33,4 +33,6 @@ Add the GitHub PRs page to my Herdr: clone https://github.com/bahybintang/herdr-
 - An agent that tries an action is refused. It may read: `prs.py list` and `prs.py show <link>`.
 - A comment with `/apply` can start a real change in some repositories. The page says so before you post it.
 
+With crew and the module [Slack](../slack), a Slack message that asks for a review leaves your Inbox when its PRs are merged, closed or approved by you. It reads only. Settings, GitHub PRs, turns that off, and can let a worker review and approve such PRs in your name: that is off until you click twice.
+
 Tests: `./test.sh github-prs`.

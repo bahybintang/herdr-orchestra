@@ -1,12 +1,24 @@
-"""Pull requests in Slack messages: items that are done leave by themselves, and a worker can approve the ones asked for (off by default)."""
-import json, os, re, subprocess, time
-import choices, follow, slack, store, tasks
+#!/usr/bin/python3 -I
+"""Pull requests that somebody asks for in a Slack message of the Inbox: an item leaves when all of them are handled, and a worker can approve the others (off by default).
+crew runs it with what it knows on standard input, and does itself what the answer says (docs/modules.md, Check):
+  asked.py check          which items can go, and the task for a worker when that is switched on
+  asked.py done [--dry-run] [--pr <link>]   for that worker: is an item handled? Then adds the check mark to the Slack message
+  asked.py form, act      its settings; `act` refuses agents"""
+import argparse, json, os, re, subprocess, sys, time
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from outside import HOME, ON_OFF, Store, ask_json, clean, die, from_crew, no, print_form, save, save_fields, sh, slack_account, stamp, user_only
+
+store = Store("github-prs"); DEFAULTS = {"clear": True, "worker": False, "folder": "~/Documents/Work/PR reviews", "not_pr": [], "account": None}
+# Only by hand in its config.json: not_pr, words of the company's own document tools, so that a request with one of them is not taken for a pull request; account, the GitHub account for reviews, when gh has more than one
+WAS = {"pr_clear": "clear", "pr_worker": "worker", "pr_folder": "folder", "not_pr": "not_pr", "pr_account": "account"}
+def config(): return {**DEFAULTS, **from_crew("github-prs", WAS)}
+def slack(*a, ws=None): ws = slack_account()[0].get("workspace"); return ask_json("slackcli", *a, *(["--workspace", ws] if ws else []), "--json")
 
 PR_ANY = re.compile(r"https?://github\.com/([\w.-]+/[\w.-]+)/pull/(\d+)")
 ASKED = re.compile(r"(?i)\b(?:re-?)?(?:review|approve|approvals?)\b"); MORE = re.compile(r"(?i)\b(?:one more|another one|(?:satu|1) lagi)\b")
 
 POLITE = re.compile(r"(?i)\b(?:please|pls|plz|can|could|need|needs|help|bump|reminder|mintol|tolong|minta|bantu|welcome)\b|\?(?:\s|$)")
-def not_pr(text): return bool(NOT_PR.search(text) or any(w.lower() in text.lower() for w in store.config()["not_pr"] or [] if w))
+def not_pr(text): return bool(NOT_PR.search(text) or any(w.lower() in text.lower() for w in config()["not_pr"] or [] if w))
 THANKS = re.compile(r"(?i)\b(?:thanks|thank you|thx|makasih|teşekkürler)\b(?: @?\w+){0,4} (?:review|approv)")
 NOT_PR = re.compile(r"(?i)docs\.google\.com|drive\.google\.com|atlassian\.net/wiki|\bCRs?\b|\bchange requests?\b|\bdocuments?\b|\bpost-?mortems?\b|\bRFC\b|\bADR\b|bitbucket\.org/\S+/pull-requests|gitlab\S*/merge_requests")
 SLACK_LINK = re.compile(r"https://[\w-]+\.slack\.com/archives/\w+/p\d{16}(?:\?[^\s|>]*)?")
@@ -21,8 +33,8 @@ def wants_pr(text):
 def pr_request(i):
     """The PRs an Inbox item asks for, read from Slack: {ask, must, how}, or why it is left alone. `must` also has the PRs it only mentions."""
     if not wants_pr(i["ask"]): return "not a request for a PR review"
-    ws = store.config().get("slack_workspace"); chan, ts = i["key"].split("/")
-    read = lambda *a: slack.ask_json("slackcli", "conversations", "read", *a, "--limit", "200", "--workspace", ws, "--json")
+    chan, ts = i["key"].split("/")
+    read = lambda *a: slack("conversations", "read", *a, "--limit", "200")
     d = read(chan, "--thread-ts", i["thread"][1]); msg = next((m for m in d["messages"] if m["ts"] == ts), None)
     if not msg: return "its message was not found in the thread"
     text = msg.get("text") or ""
@@ -51,10 +63,10 @@ def pr_request(i):
 
 def pr_states(urls):
     """How each PR stands on GitHub. A PR that could not be read is missing from the answer."""
-    names = re.findall(r"account (\S+) \(", store.sh("gh", "auth", "status").stdout); out = {}
+    names = re.findall(r"account (\S+) \(", sh("gh", "auth", "status").stdout); out = {}
     part = "state isDraft headRefOid author{login} reviews(last:100){nodes{author{login} state submittedAt commit{oid}}}"
     for n in names:
-        left = [u for u in dict.fromkeys(urls) if u not in out]; env = {**os.environ, "GH_TOKEN": store.sh("gh", "auth", "token", "--user", n).stdout.strip()}
+        left = [u for u in dict.fromkeys(urls) if u not in out]; env = {**os.environ, "GH_TOKEN": sh("gh", "auth", "token", "--user", n).stdout.strip()}
         for some in (left[k:k + 30] for k in range(0, len(left), 30)):
             q = "".join('p%d:repository(owner:"%s",name:"%s"){pullRequest(number:%s){%s}} ' % (k, *PR_ANY.match(u)[1].split("/"), PR_ANY.match(u)[2], part) for k, u in enumerate(some))
             r = subprocess.run(["gh", "api", "graphql", "-f", f"query={{{q}}}"], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL, env=env)  # exits 1 when one PR is not visible, with the rest in the answer
@@ -65,15 +77,15 @@ def pr_states(urls):
                 if not p: continue
                 mine = [x for x in p["reviews"]["nodes"] if (x.get("author") or {}).get("login") in names and x["state"] in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED")]; last = mine[-1] if mine else None
                 good = bool(last and last["state"] == "APPROVED"); here = good and (last.get("commit") or {}).get("oid") == p["headRefOid"]
-                out[u] = {"how": {"MERGED": "merged", "CLOSED": "closed"}.get(p["state"]) or ("approved by you" if here else None), "mine": good, "at": choices.stamp(last["submittedAt"]) if good else 0, "draft": p["isDraft"], "own": (p.get("author") or {}).get("login") in names}
+                out[u] = {"how": {"MERGED": "merged", "CLOSED": "closed"}.get(p["state"]) or ("approved by you" if here else None), "mine": good, "at": stamp(last["submittedAt"]) if good else 0, "draft": p["isDraft"], "own": (p.get("author") or {}).get("login") in names}
     return out
 
-def judge_prs(s):
+def judge(d):
     """Each open Slack item and what should happen with it: (item, "clear" | "review" | "leave", why, request)."""
-    live = {t["id"] for t in s["tasks"].values() if t["state"] in store.LIVE}; seen = []; bad = []
-    for i in [i for i in s.get("inbox", {}).values() if i["source"] == "slack" and i["state"] == "open"]:
+    live = {t["id"] for t in d["tasks"]}; seen = []; bad = []
+    for i in [i for i in d["items"] if i["source"] == "slack" and i.get("thread")]:
         if i.get("keep"): seen.append((i, "you put it back")); continue
-        if i.get("pr_task") in live: seen.append((i, f"{i['pr_task']} is working on it")); continue
+        if i.get("taken") in live: seen.append((i, f"{i['taken']} is working on it")); continue
         seen.append((i, None))
     def ask(x):
         if x[1]: return x
@@ -94,30 +106,20 @@ def judge_prs(s):
         else: out.append((i, "leave", f"still open: {', '.join(map(short, rest))}", None))
     return out, bad
 
-def clear_prs():
-    """Takes items out of the Inbox once all their PRs are handled, and starts a worker for the rest when `pr_worker` is on. Only reads Slack and GitHub."""
-    c = store.config()
-    if not c.get("pr_clear", True): return ""
-    rows, bad = judge_prs(store.peek_state()); done = [(i, why) for i, act, why, _ in rows if act == "clear"]
-    if done:
-        with store.state() as s:
-            for was, why in done:
-                i = s["inbox"].get(was["id"])
-                if not i or i["state"] != "open" or i["key"] != was["key"] or i.get("keep"): continue
-                now = int(time.time()); i.update(state="cleared", ended=now, waiting=False, cleared=why); i["log"].append([now, f"cleared by itself: {why}"[:600]])
-                with open(f"{store.ROOT}/logs/cleared.log", "a") as f: f.write(f"{time.strftime('%F %T')} {i['id']} {i['links'][0] if i['links'] else ''} {why}\n")
-    if c.get("pr_worker") is True: start_pr_worker([(i, r) for i, act, _, r in rows if act == "review"])
-    return "; ".join(bad)
+def cmd_check(a):
+    d = json.load(sys.stdin); c = config(); os.path.exists(store.path("config.json")) or save(store.path("config.json"), c)
+    if not c["clear"] and not a.all: print("{}"); return
+    rows, bad = judge(d); work = task(d, [(i, r) for i, act, _, r in rows if act == "review"]) if c["worker"] is True and not a.all else None
+    print(json.dumps({"clear": {i["id"]: why for i, act, why, _ in rows if act == "clear"}, "error": clean("; ".join(bad))[:200], **({"start": work} if work else {}), **({"say": "\n".join(tidy(rows) + ["Automatic start of a worker (Settings, GitHub PRs): " + ("on" if c["worker"] is True else "off")])} if a.all else {})}, ensure_ascii=False))
 
-def cmd_tidy(a):
-    s = store.peek_state(); rows, _ = judge_prs(s); word = {"clear": "would clear", "review": "needs a review", "leave": "leaves"}
-    for i, act, why, _ in rows: print(f"{i['id']:<4} {word[act]}: {i['title'][:70]}\n       {why}")
-    print("Automatic start of a worker (pr_worker in config.json): " + ("on" if store.config().get("pr_worker") is True else "off"))
+def tidy(rows):
+    word = {"clear": "would clear", "review": "needs a review", "leave": "leaves"}
+    return [f"{i['id']:<4} {word[act]}: {i['title'][:70]}\n       {why}" for i, act, why, _ in rows]
 
 PR_ASK = """Review the pull requests that teammates ask for in the Inbox. Approve the ones that are fine, add the check mark to the message and clear the item."""
 
 PR_BRIEF = """GOAL
-Handle this one batch of teammates' requests to review or approve pull requests, then report done. The recorder started you from a fixed template, because the user switched on "Let workers approve PRs" in Settings (`pr_worker`). That switch is their word for the approvals and check marks below, within these limits, and for nothing else. `crew act` refuses agents; for this task use `gh`.
+Handle this one batch of teammates' requests to review or approve pull requests, then report done. The recorder started you from a fixed template, because the user switched on "Let workers approve PRs" in Settings (`worker` of the module github-prs). That switch is their word for the approvals and check marks below, within these limits, and for nothing else. `crew act` refuses agents; for this task use `gh`.
 
 THE BATCH
 {batch}
@@ -149,52 +151,58 @@ LIMITS
 REPORTING
 One `crew report done` at the end: approved (links), held and why, items closed, items left. Put PRs that are still held after "Open:". Your tab closes by itself after that. While a question is open, wait for the answer and do not report done."""
 
-def start_pr_worker(batch):
-    """One worker for all items that need a review now. Never two for the same PR, and not while another agent has this job."""
-    with store.state() as s:
-        live = [t for t in s["tasks"].values() if t["state"] in store.LIVE]
-        if any(t.get("kind") != "prs" and re.search(r"(?i)inbox watcher|approve PR requests", t["title"]) for t in live): return None
-        if any(t.get("kind") == "prs" and not (t.get("question") or t.get("needs_you")) for t in live): return None
-        taken = {u for t in live for u in t.get("prs") or []}; mine = []
-        for was, r in batch:
-            i = s["inbox"].get(was["id"])
-            if i and i["state"] == "open" and i["key"] == was["key"] and i.get("pr_key") != i["key"] and not taken & set(r["ask"]): mine.append((i, r))
-        if not mine: return None
-        folder = os.path.expanduser(store.config()["pr_folder"]); os.makedirs(folder, exist_ok=True)
-        full = tasks.busy(s) >= store.config()["max_working"]
-        lines = "\n".join(f"- {i['id']}: {i['links'][0] if i['links'] else ''}\n  PRs {r['how']} that are not handled yet: {' '.join(r['todo'])}" for i, r in mine)
-        t = tasks.new_task(s, customer=(store.config()["spaces"] or {}).get("own") or "Reviews", title=f"Review PRs: Inbox {', '.join(i['id'] for i, _ in mine)}"[:80], ask=PR_ASK, brief=PR_BRIEF.format(batch=lines, account=store.config()["pr_account"] or "the active one (`gh auth status`)"), folder=folder, source="crew", kind="prs", items=[i["id"] for i, _ in mine], prs=sorted({u for _, r in mine for u in r["ask"]}),
-                     urgent=False, worktree=False, model=store.config()["worker_model"], effort=store.config()["worker_effort"], state="queued" if full else "active", launching=0 if full else int(time.time()))
-        for i, _ in mine: i.update(pr_task=t["id"], pr_key=i["key"]); i["log"].append([int(time.time()), f"{t['id']} started on it"])
-        tid = t["id"]
-    store.event(tid, "asked", f"Started by the recorder for {', '.join(i['id'] for i, _ in mine)}", by="recorder")
-    if full: store.event(tid, "queued")
-    else: tasks.launch(tid)
-    return tid
+def task(d, batch):
+    """One worker for all items that need a review now. Never two for the same pull request, and not while another agent has this job. crew makes the task, and leaves out an item that changed meanwhile."""
+    live = d["tasks"]
+    if any(t.get("kind") != "prs" and re.search(r"(?i)inbox watcher|approve PR requests", t["title"]) for t in live) or any(t.get("kind") == "prs" and not t.get("waits") for t in live): return None
+    taken = {u for t in live for u in t.get("prs") or []}; mine = [(i, r) for i, r in batch if i.get("taken_key") != i["key"] and not taken & set(r["ask"])]
+    if not mine: return None
+    lines = "\n".join(f"- {i['id']}: {(i.get('links') or [''])[0]}\n  PRs {r['how']} that are not handled yet: {' '.join(r['todo'])}" for i, r in mine); c = config()
+    return {"title": f"Review PRs: Inbox {', '.join(i['id'] for i, _ in mine)}", "ask": PR_ASK, "brief": PR_BRIEF.format(batch=lines, account=c["account"] or "the active one (`gh auth status`)"), "folder": c["folder"], "items": {i["id"]: i["key"] for i, _ in mine}, "prs": sorted({u for _, r in mine for u in r["ask"]})}
 
-def cmd_pr_done(a):
-    """For a pull request worker: check that every PR is handled, add the check mark, confirm it, clear the item."""
-    s = store.peek_state(); i = follow.item(s, a.item); c = store.config(); ws = c.get("slack_workspace")
-    if not a.dry_run:
-        t = next((t for t in s["tasks"].values() if t["state"] == "active" and t.get("terminal") and t["terminal"] == os.environ.get("HC_TERMINAL_ID")), None)
-        if not t or t.get("kind") != "prs" or i["id"] not in t.get("items", []): store.die("Only the pull request worker that has this item can do this.")
-    if i["source"] != "slack" or i["state"] not in ("open", "cleared"): store.die(f"{i['id']} is not an open Slack item.")
+def cmd_done(a):
+    """Checks on GitHub that every PR of the item is handled, adds the check mark to the message when the approval is the user's, and reads it back. crew has checked who asks, and clears the item."""
+    i = json.load(sys.stdin)["item"]
+    if i["source"] != "slack": die(f"{i['id']} is not a Slack item.")
     r = pr_request(i)
-    if isinstance(r, str): store.die(f"{i['id']} left open: {r}.")
-    extra = [m[0] for u in a.pr if (m := PR_ANY.match(u) or store.die(f"Not a pull request link: {u}"))]
-    if stray := [u for u in extra if u not in r["ask"]]: store.die(f"Not in the message or its thread: {' '.join(stray)}")
-    if r["how"] != "in the message" and not extra: store.die(f"The message has no PR link. Add --pr <link> for each PR it asks for. Found {r['how']}: {' '.join(r['ask'])}")
+    if isinstance(r, str): die(f"{i['id']} left open: {r}.")
+    extra = [m[0] for u in a.pr if (m := PR_ANY.match(u) or die(f"Not a pull request link: {u}"))]
+    if stray := [u for u in extra if u not in r["ask"]]: die(f"Not in the message or its thread: {' '.join(stray)}")
+    if r["how"] != "in the message" and not extra: die(f"The message has no PR link. Add --pr <link> for each PR it asks for. Found {r['how']}: {' '.join(r['ask'])}")
     urls = r["ask"] if r["how"] == "in the message" else extra; st = pr_states(urls)
-    if wait := [u for u in urls if not (st.get(u) or {}).get("how")]: store.die(f"{i['id']} left open, not handled yet or not readable: {' '.join(wait)}")
+    if wait := [u for u in urls if not (st.get(u) or {}).get("how")]: die(f"{i['id']} left open, not handled yet or not readable: {' '.join(wait)}")
     why = ", ".join(f"{short(u)} {st[u]['how']}" for u in urls); mark = any(st[u]["mine"] for u in urls); chan, ts = i["key"].split("/")
-    if a.dry_run: print(f"{i['id']}: {why}. Would {'add the check mark and ' if mark else ''}clear it."); return
-    if mark:
-        me = s.get("slack_me") or store.die("The user's Slack id is not known yet; run `crew fetch slack`.")
-        has = lambda: any(x["name"] == "white_check_mark" and me in x.get("users", []) for x in slack.ask_json("slackcli", "conversations", "get", chan, ts, "--workspace", ws, "--json")["message"].get("reactions") or [])
+    if mark and not a.dry_run:
+        me = slack_account()[1] or die("The user's Slack id is not known yet; run `crew fetch slack`.")
+        has = lambda: any(x["name"] == "white_check_mark" and me in x.get("users", []) for x in slack("conversations", "get", chan, ts)["message"].get("reactions") or [])
         if not has():
-            slack.ask_json("slackcli", "messages", "react", "--channel-id", chan, "--timestamp", ts, "--emoji", "white_check_mark", "--workspace", ws, "--json")
-            if not has(): store.die(f"{i['id']} left open: the check mark could not be confirmed.")
-    with store.state() as s:
-        i = follow.item(s, a.item); now = int(time.time()); i.update(state="answered", ended=now, waiting=False, answer=why); i["log"].append([now, f"{why}{', check mark added' if mark else ''}"[:600]])
-    with open(f"{store.ROOT}/logs/actions.log", "a") as l: l.write(f"{time.strftime('%F %T')} pr-done {i['id']} {'check mark' if mark else 'no mark'} {why}\n")
-    print(f"{i['id']} cleared: {why}. {'Check mark confirmed.' if mark else 'No check mark: the approvals are not the user’s.'}")
+            slack("messages", "react", "--channel-id", chan, "--timestamp", ts, "--emoji", "white_check_mark")
+            if not has(): die(f"{i['id']} left open: the check mark could not be confirmed.")
+    store.log("handled", i["id"], "would mark" if a.dry_run and mark else "check mark" if mark else "no mark", why)
+    print(json.dumps({"why": why, "note": ", check mark added" if mark else "", "say": "add the check mark and " if a.dry_run and mark else "" if a.dry_run else "Check mark confirmed." if mark else "No check mark: the approvals are not the user\u2019s."}))
+
+# ---- its settings
+def form():
+    trusted = ((json.load(open(p)) if os.path.exists(p := os.path.join(os.environ.get("CREW_HOME") or f"{HOME}/.crew", "config.json")) else {}).get("trusted_folders")) or []; real = lambda x: os.path.realpath(os.path.expanduser(x))
+    def folder(x):
+        inside = lambda r: (real(x) + "/").startswith(real(r) + "/"); there = [t for t in trusted if real(t) != real(HOME)]
+        if not x: no("this cannot be empty.")
+        if trusted and not any(map(inside, there)): no(f"choose a folder in {' or '.join(trusted)}. Workers may not start elsewhere.")
+        if not trusted and (not inside(HOME) or real(x) == real(HOME)): no("choose a folder inside your home folder.")
+        return x
+    return [{"id": "prs", "title": "GitHub PRs", "icon": "git-pull-request", "fields": [
+        {"key": "clear", "label": "Clear finished PR requests", "help": "A request from Slack leaves the Inbox by itself when all its PRs are merged, closed or approved by you.", **ON_OFF},
+        {"key": "worker", "label": "Let workers approve PRs", "help": "By itself, a worker reviews the PRs that people ask you for, approves them in your name and adds the check mark in Slack. It uses your Claude limits. Works only while “Clear finished PR requests” is on.", "ask": ["true", "Click again to turn it on. Workers then approve PRs in your name, without asking you"], **ON_OFF},
+        {"key": "folder", "label": "Folder for these workers", "kind": "text", "help": "For new tasks. It is made when it is not there.", "example": "~/Documents/Work/PRs", "of": folder}]}], config()
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); sub = p.add_subparsers(dest="cmd", required=True)
+    def add(name, fn): x = sub.add_parser(name); x.set_defaults(fn=fn); return x
+    add("check", cmd_check).add_argument("--all", action="store_true", help="say what it would do with each item, and start nothing")
+    x = add("done", cmd_done); x.add_argument("--dry-run", action="store_true"); x.add_argument("--pr", action="append", default=[])
+    add("form", lambda a: print_form(*form())); x = add("act", lambda a: (user_only(), save_fields(store, *form(), a.text))); x.add_argument("ref"); x.add_argument("action", choices=["settings"]); x.add_argument("--text", default="")
+    a = p.parse_args()
+    try: a.fn(a)
+    except RuntimeError as e: die(clean(str(e)))
+
+if __name__ == "__main__": main()

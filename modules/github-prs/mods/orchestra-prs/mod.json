@@ -40,6 +40,40 @@
     ],
     "rows": {
      "file": "~/.local/share/herdr-modules/github-prs/rows.json"
+    },
+    "check": {
+     "run": [
+      "/usr/bin/python3",
+      "-I",
+      "{mod}/asked.py",
+      "check"
+     ],
+     "done": [
+      "/usr/bin/python3",
+      "-I",
+      "{mod}/asked.py",
+      "done"
+     ],
+     "after": [
+      "slack"
+     ]
+    },
+    "settings": {
+     "read": [
+      "/usr/bin/python3",
+      "-I",
+      "{mod}/asked.py",
+      "form"
+     ],
+     "save": [
+      "/usr/bin/python3",
+      "-I",
+      "{mod}/asked.py",
+      "act",
+      "-",
+      "settings"
+     ],
+     "with": "crew"
     }
    }
   ]

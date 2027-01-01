@@ -8,7 +8,7 @@ class T(unittest.TestCase):
     def setUp(self):
         self.home = os.path.realpath(tempfile.mkdtemp()); self.json = f"{self.home}/claude.json"; os.environ["CREW_CLAUDE_JSON"] = self.json
         with open(self.json, "w") as f: f.write("{}")
-        self.c = c = crew(); self.calls = []; self.open = ["Other"]; self.n = 0; self.agent = False; self.broken = None; c.by_agent = lambda: self.agent; c.needs_line = lambda: None; c.check_drafts = lambda: None
+        self.c = c = crew(); self.calls = []; self.open = ["Other"]; self.n = 0; self.agent = False; self.broken = None; c.by_agent = lambda: self.agent; c.needs_line = lambda: None; c.check = lambda only=None: {}
         c.app_spaces = lambda *a: [{"id": n, "name": n} for n in self.open]; c.app = self.app; c.close_terminal = lambda t: self.calls.append(("end", t))
         self.repo = f"{self.home}/repo"; os.makedirs(self.repo); git("init", "-q", "-b", "main", self.repo); git("-C", self.repo, "commit", "-q", "--allow-empty", "-m", "one")
     def app(self, what, **a):

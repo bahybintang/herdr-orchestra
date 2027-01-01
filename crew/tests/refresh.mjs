@@ -20,7 +20,7 @@ export const InputState = { new: (o) => { let v = o?.value ?? ""; return { value
 const used = new Set(readdirSync(mod).filter((f) => f.endsWith(".js")).flatMap((f) => [...readFileSync(join(mod, f), "utf8").matchAll(/import \{([^}]*)\} from "herdr"/g)].flatMap((m) => m[1].split(",").map((s) => s.trim()))));
 for (const n of ["exec", "home", "notify", "readTextFile", "props", "checking", "shared", ""]) used.delete(n);
 put("herdr", `export const calls = [], notes = [], files = {}, held = []; export const exec = (c, a) => { calls.push([c, ...a].join(" ")); if (c === "defaults") return Promise.resolve({ code: 0, stdout: files.calm ?? "0", stderr: "" }); return new Promise((ok, no) => held.push({ what: a.join(" "), ok, no })); }, home = () => "/home", notify = (n) => { notes.push(n); return "n"; }, readTextFile = async (p) => { const n = p.split("/").pop(); if (!(n in files)) throw new Error("none"); return JSON.stringify(files[n]); };
-const none = () => ({}), props = () => ({ role: globalThis.role ?? "page" }), checking = () => false, shared = (k) => k === "crew.pages" ? [{ id: "prs", title: "PRs", rows: { file: "p" } }, { id: "jira", title: "Jira", rows: { file: "j", inbox: true } }] : undefined;
+const none = () => ({}), props = () => ({ role: globalThis.role ?? "page" }), checking = () => false, shared = (k) => k === "crew.pages" ? [{ id: "slack", title: "Slack", hidden: true, rows: { file: "s", inbox: true } }, { id: "prs", title: "PRs", rows: { file: "p" } }, { id: "jira", title: "Jira", rows: { file: "j", inbox: true } }] : undefined;
 export { props, checking, shared, ${[...used].map((n) => `none as ${n}`).join(", ")} };`);
 
 let bad = 0, clock = 1.8e12, agent = "down"; Date.now = () => clock; const now = () => clock / 1000;

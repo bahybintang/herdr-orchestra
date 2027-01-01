@@ -1,7 +1,8 @@
 """Sorting: a small model marks which new Slack and Jira items need the user. It answers nothing and changes nothing outside."""
 import fcntl, json, re, subprocess, time
-import follow, reviews, store, views
+import follow, store, views
 
+PR_ANY = re.compile(r"https?://github\.com/([\w.-]+/[\w.-]+)/pull/(\d+)")
 SORTED = f"{store.ROOT}/view/sort.json"
 def sorting(): return store.config().get("sort", True) and not store.load(SORTED, {}).get("error")
 
@@ -34,7 +35,7 @@ def sort_label(i, g, now):
     todo = words[:160] or None; group = bool(i.get("groups")) and "@you" not in text; why = SORT_KINDS[g["kind"]]
     if g["kind"] == "review":
         for t in [text] + [b.get("md") or "" for b in reversed(i.get("before") or [])]:
-            if found := list(dict.fromkeys(reviews.PR_ANY.findall(t))):
+            if found := list(dict.fromkeys(PR_ANY.findall(t))):
                 by = {}; [by.setdefault(repo.split("/")[1], []).append(f"#{n}") for repo, n in found]
                 todo = "Review " + ", ".join(f"{repo} {' '.join(ns)}" for repo, ns in by.items()); todo = todo if len(todo) <= 110 else f"Review {len(found)} pull requests"; break
     if group: why += ", from a whole group"
@@ -53,7 +54,7 @@ def ask_sorter(rules, text, model):
     return d["structured_output"]["items"], float(d.get("total_cost_usd") or 0)
 
 def sort_text(s, i):
-    names = s.get("slack_names") or {}; body = {"id": i["id"], "from": i["source"], "who": i.get("name") or i["who"], "place": i.get("place") or "", "to_groups": i.get("groups") or [], "when": time.strftime("%a %d %b %H:%M", time.localtime(i["ts"])), "text": (i.get("md") or i["ask"] or i["title"])[:2500], "earlier_in_thread": [f"{b.get('name')}: {(b.get('md') or '')[:400]}" for b in (i.get("before") or [])[-5:]]}
+    body = {"id": i["id"], "from": i["source"], "who": i.get("name") or i["who"], "place": i.get("place") or "", "to_groups": i.get("groups") or [], "when": time.strftime("%a %d %b %H:%M", time.localtime(i["ts"])), "text": (i.get("md") or i["ask"] or i["title"])[:2500], "earlier_in_thread": [f"{b.get('name')}: {(b.get('md') or '')[:400]}" for b in (i.get("before") or [])[-5:]]}
     return json.dumps(body, ensure_ascii=False)
 
 def cmd_sort(a):

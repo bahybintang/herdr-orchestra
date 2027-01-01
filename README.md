@@ -62,12 +62,14 @@ The orchestration is the module [crew](crew/README.md), and its command line too
 
 ## Optional modules
 
-Each adds a page beside the orchestrator. Turn it off if you do not need it, or use it alone in your own Herdr. A module may need one more tool, such as `gh` for PRs: its README says which.
+Each adds a page or a source beside the orchestrator. Turn it off if you do not need it, or use it alone in your own Herdr. A module may need one more tool, such as `gh` for PRs: its README says which.
 
 | | What it adds | Only this one: paste this |
 |---|---|---|
 | [GitHub PRs](modules/github-prs/README.md) | Review, comment and merge in Herdr | `Add the GitHub PRs page to my Herdr: clone https://github.com/bahybintang/herdr-orchestra and follow its SETUP.md for the module github-prs only.` |
 | [Jira](modules/jira/README.md) | Your open tickets in Herdr | `Add the Jira page to my Herdr: clone https://github.com/bahybintang/herdr-orchestra and follow its SETUP.md for the module jira only.` |
+| [Slack](modules/slack/README.md) | Messages that name you, in the Inbox | `Add Slack to my Herdr: clone https://github.com/bahybintang/herdr-orchestra and follow its SETUP.md for the module slack only.` |
+| [Drafts](modules/drafts/README.md) | Sees when a Slack or Gmail draft of a task was sent, and takes it off your list | `Add Drafts to my Herdr: clone https://github.com/bahybintang/herdr-orchestra and follow its SETUP.md for the module drafts only.` |
 | [Claude usage](modules/claude-usage/README.md) | Limits, estimated costs, and how busy the Mac is | `Add the Claude usage window to my Herdr: clone https://github.com/bahybintang/herdr-orchestra and follow its SETUP.md for the module claude-usage only.` |
 | [On-call agent](modules/on-call/README.md) | Looks into your alerts first, and pages you when it must. Never installed unasked | `Add the on-call agent to my Herdr: clone https://github.com/bahybintang/herdr-orchestra and follow its SETUP.md for the module on-call only.` |
 
@@ -107,7 +109,7 @@ Settings has what Herdr Orchestra and its modules keep. Colors, text size, machi
 
 ## What it reads, and what it never does by itself
 
-- **It reads with your own logins,** through the command line tools you already use: `gh`, `acli`, `slackcli`, `claude`, and `gws` for one thing: when a closed task left an unsent Gmail draft, it looks in your drafts and that thread to see whether it was sent. It never asks for a password or keeps a token. The on-call agent reads its keys from the Mac's Keychain.
+- **It reads with your own logins,** through the command line tools you already use: `gh`, `acli`, `slackcli`, `claude`, and `gws` for one thing: with the module Drafts, when a closed task left an unsent Gmail draft, it looks in your drafts and that thread to see whether it was sent. It never asks for a password or keeps a token. The on-call agent reads its keys from the Mac's Keychain.
 - **It never comments, approves, merges, changes a ticket or sends a message by itself.** Those take your two clicks, and the commands behind them refuse an agent. The exception is the on-call agent, which you switch on yourself: on duty it acknowledges alerts and pages you, and it posts in the alert's internal Slack thread only if you allow that.
 - **Claude Code's own permissions stay as they are.** A worker that needs your yes waits for it, and the question is in your Inbox.
 - **Everything stays on your Mac:** tasks, chats and history are files in `~/.crew`, in `~/.oncall-agent` and in Herdr's own folder. Herdr Orchestra has no server and no telemetry of its own. What an agent reads goes to Claude, as in every Claude Code session. So do new Slack and Jira items when crew sorts them; you can turn that off.

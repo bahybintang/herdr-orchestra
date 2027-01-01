@@ -105,7 +105,7 @@ def tick(mem):
         start = queue[0]["id"] if queue and tasks.busy(s) < c["max_working"] else None
         if start: s["tasks"][start].update(state="active", launching=int(now))
         starts = [*([start] if start else []), *start_again(s, terms, now)]
-        over = [t["id"] for t in s["tasks"].values() if t.get("kind") == "prs" and t["state"] == "active" and t.get("finished", 0) >= t.get("turn_at", 0) > 0 and t.get("status") in ("idle", "done") and not delivery.hands_off(t)]
+        over = [t["id"] for t in s["tasks"].values() if t.get("kind") and t["state"] == "active" and t.get("finished", 0) >= t.get("turn_at", 0) > 0 and t.get("status") in ("idle", "done") and not delivery.hands_off(t)]
         m = s["main"]; mt = terms.get(m["terminal"]) if m else None
         if mt:
             st = window.status_of(mt)
@@ -122,7 +122,7 @@ def tick(mem):
     with contextlib.suppress(OSError): list_tasks(store.peek_state()); modules.show_pages(); modules.place_pages()
     if now - mem.get("points_at", 0) > 60: mem["points_at"] = now; modules.feed_points()
     for tid in starts: tasks.launch(tid)
-    if over and now - mem.get("over", 0) > 60: mem["over"] = now; [store.sh(sys.executable, "-I", store.CREW, "close", tid) for tid in over]  # a pull request batch ends by itself
+    if over and now - mem.get("over", 0) > 60: mem["over"] = now; [store.sh(sys.executable, "-I", store.CREW, "close", tid) for tid in over]  # what a module asked for ends by itself
     for job, every in (("fetch", c.get("fetch_minutes", 5) * 60), ("cost", 60), ("sort", 60)):
         p = mem.get(job)
         if (p is None or p.poll() is not None) and now - mem.get(job + "_at", 0) > every:

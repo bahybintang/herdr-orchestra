@@ -7,12 +7,14 @@ For the agent that installs Herdr Orchestra on somebody's Mac. Follow it from to
 | `crew` | the orchestration: one chat, its workers, the sidebar and the Inbox | `claude`, logged in |
 | `github-prs` | optional: the PRs page | `gh`, logged in |
 | `jira` | optional: the Jira page | `acli`, logged in to Jira Cloud |
+| `slack` | optional, needs `crew`: Slack messages that name them, in the Inbox | `slackcli`, logged in |
+| `drafts` | optional, needs `crew`: sees when a draft of a task was sent | `slackcli` or `gws`, logged in |
 | `claude-usage` | optional: limits and estimated costs | `claude`, logged in |
 | `on-call` | optional, and only when asked for: the on-call agent | `claude`, Python 3.12 or newer, `terminal-notifier`, and an Opsgenie or PagerDuty account |
 
 The folder has the form of Herdr's own home, so the window alone could be added with Herdr's steps for a shared layout. `./module` does that part too, and adds what a layout cannot bring: the program `crew`, its background job and the undo. Was the layout added by hand before, and is it not in `./module list`? Then the same commands take it over.
 
-Each one works without the others. "Everything" means the first four, and then a question: do they also want `on-call`? That one acknowledges real alerts, so nobody gets it unasked.
+Each one works without the others. Only `slack` and `drafts` do nothing without `crew`. "Everything" means `crew`, `github-prs`, `jira` and `claude-usage`, then a question about `slack` (with `drafts`), and another: do they also want `on-call`? That one acknowledges real alerts, so nobody gets it unasked.
 
 ## Rules
 
@@ -62,9 +64,10 @@ Somebody who only wants to look first: `cd modules/on-call && python3 -m oncall_
 
 ## 4. Settings
 
-- **crew:** ask which folders workers may open without Claude's question "Do you trust this folder?", such as `~/code`. Put them in `~/.crew/config.json` as `"trusted_folders": ["~/code"]`. Ask also if they want their Slack mentions in the Inbox. Only then: `slackcli` must be there and logged in, and the file gets `"slack_workspace": "T…"` (the ID) and `"slack_host": "<name>.slack.com"`. Everything else has a good default and a place in Settings (cmd-,).
+- **crew:** ask which folders workers may open without Claude's question "Do you trust this folder?", such as `~/code`. Put them in `~/.crew/config.json` as `"trusted_folders": ["~/code"]`. Everything else has a good default and a place in Settings (cmd-,).
 - **crew, their own rules:** where their work lives on disk and how they name things goes in `~/.crew/CLAUDE.local.md`. One line is enough to start. The orchestrator reads it in every new chat, and no update touches it.
-- **jira:** the site is found by itself. **github-prs** and **claude-usage** have no settings.
+- **slack:** it needs the ID of the workspace (`T…`) and its address, in `~/.local/share/herdr-modules/slack/config.json`: `{"workspace": "T…", "host": "<name>.slack.com"}`. Or the person types them in Settings, "Slack messages".
+- **jira:** the site is found by itself. **github-prs** has three choices for requests that come by Slack, all with a good default. **drafts** and **claude-usage** have no settings.
 
 ## 5. Turn it on and check
 
@@ -83,6 +86,7 @@ Skip the last three for a module that is not installed. Without `crew`, read onc
 |---|---|---|
 | `github-prs` | `python3 ~/.config/herdr-app/mods/orchestra-prs/prs.py read` | `herdr-app do mod.open '{"name":"orchestra-prs"}'` |
 | `jira` | `python3 ~/.config/herdr-app/mods/orchestra-jira/jira.py read` | `herdr-app do mod.open '{"name":"orchestra-jira"}'` |
+| `slack` | `python3 ~/.config/herdr-app/mods/orchestra-slack/slack.py read` | none: it is in crew's Inbox |
 | `claude-usage` | `python3 ~/.config/herdr-app/mods/orchestra-usage/usage.py read` | `herdr-app do mod.open '{"name":"orchestra-usage"}'` |
 | `on-call` | `oncall status` | `herdr-app do mod.open '{"name":"orchestra-oncall"}'` |
 
