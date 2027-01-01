@@ -80,5 +80,10 @@ try {
   v = make("jira"); await v.load_(cx); await v.byItself(cx); v.d = {}; await v.load_(cx); why = ""; try { draw(v); } catch (e) { why = e.stack; } is("nothing read yet, and no file", why, "");
   for (const [crew, at, want] of [[false, 600, 1], [false, 60, 0], [true, 600, 0], [true, null, 1]]) { v = make("jira", { crew }); files["data.json"] = v.d = { ...v.d, at: at === null ? undefined : now() - at }; answers.push({ code: crew ? 0 : 1, stdout: "", stderr: "" }); await v.byItself(cx); is(`by itself, ${crew ? "with crew" : "alone"}, ${at === null ? "never read" : `${at} s old`}: ${want ? "reads" : "does not"}`, calls.filter((c) => c.at(-1) === "read").length, want); }
   v = make("jira", { item: true }); v.full["ACME-1"].md = "Old text"; draw(v); answers.push({ code: 1, stdout: "", stderr: "gone" }); await v.reload_(v.current()); is("when one cannot be read again, its old text stays", [v.full["ACME-1"].md, text(draw(v)).includes("Could not refresh this. gone")], ["Old text", true]);
+
+  // Text and links from outside: no picture loads by itself, and only a web page opens
+  const words = await import(pathToFileURL(join(dir, "jira", "common.js")));
+  is("pictures become links", words.noPictures("See ![a chart](https://x.test/p.png), ![](https://x.test/q) and ![b][1]. Wow!"), "See [a chart](https://x.test/p.png), [picture](https://x.test/q) and [b][1]. Wow!");
+  is("only web pages open", ["https://a.test", "http://a.test", "file:///etc/x", "/Applications/X.app", "javascript:1", "", undefined].map(words.isWeb), [true, true, false, false, false, false, false]);
 } catch (e) { bad++; console.log("FAIL", e.stack); } finally { rmSync(dir, { recursive: true, force: true }); }
 console.log(bad ? `${bad} wrong` : "all right"); process.exit(bad ? 1 : 0);

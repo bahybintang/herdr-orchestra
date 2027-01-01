@@ -88,7 +88,15 @@ class T(unittest.TestCase):
         self.ask(); self.typed = ("do both", int(time.time()) + 1); self.see("c1", "working"); self.assertEqual((self.open(), self.one()["how"]), ([], "You went on with it in its tab"))
     def test_settled_in_the_chat(self):
         self.agent = True; self.ask(); self.run_("add", "Send it?"); self.assertEqual(self.run_("dismiss", "i1", "both")[0], 1)  # the worker would wait for ever
-        os.environ.pop("HC_TERMINAL_ID", None); self.run_("answer", "c1", "both", "--by", "you"); self.run_("dismiss", "i2", "not sent"); self.assertEqual((self.open(), self.one("i2")["how"]), ([], "Settled in the chat: not sent"))
+        self.main_(); os.environ["HC_TERMINAL_ID"] = "t9"; self.addCleanup(os.environ.pop, "HC_TERMINAL_ID", None); self.run_("answer", "c1", "both", "--by", "you"); self.run_("dismiss", "i2", "not sent"); self.assertEqual((self.open(), self.one("i2")["how"]), ([], "Settled in the chat: not sent"))
+    def test_a_worker_cannot_answer_for_the_user_or_the_orchestrator(self):
+        self.main_(); self.ask(); self.agent = True; self.addCleanup(os.environ.pop, "HC_TERMINAL_ID", None)
+        for term in (None, "t1"):  # below an agent without a terminal's name, and in a worker's own terminal
+            os.environ.pop("HC_TERMINAL_ID", None); term and os.environ.update(HC_TERMINAL_ID=term)
+            for by in (["you"], ["main", "--why", "my own words"]): code, said = self.run_("answer", "c1", "both", "--by", *by); self.assertEqual(code, 1); self.assertIn("can answer a worker", said)
+        self.assertEqual((self.s()["tasks"]["c1"]["decisions"], self.sent), ([], []))
+    def test_the_text_for_the_pull_request_worker_speaks_for_nobody(self):
+        self.assertIsNone(__import__("re").search(r"\b(19|20)\d\d\b|asked for these", self.c.PR_ASK + self.c.PR_BRIEF)); self.assertIn("switched on", self.c.PR_BRIEF)
     def test_not_needed(self):
         self.ask(); self.run_("report", "done", "Good.", "--task", "c2"); self.run_("dismiss", "i1"); self.run_("dismiss", "c2"); self.assertEqual(self.open(), []); self.assertEqual(len(self.s()["asks"]), 1); self.assertEqual(self.s()["tasks"]["c2"]["state"], "active")
     def test_later(self):

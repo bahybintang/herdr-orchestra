@@ -10,7 +10,7 @@ import { pages } from "./pages.js";
 import { INBOX, openSheet } from "./open.js";
 import { EDGE, R, SIDE, SIZE, WIDEST, bare, button, composer, empty, icon, key, sendButton, steps, text as says } from "./ui.js";
 import { ORDER, SOURCES, about, besides, bySource, emoji, mark, moduleSources, originOf, sourceOf, titleOf, typeName, unseen, word, wordsOf } from "./source.js";
-import { ago, clock, crew, cut, day, go, hue, midnight, oneLine, plainText, tell, tid, toMain } from "./util.js";
+import { ago, clock, crew, cut, day, go, hue, isWeb, midnight, oneLine, plainText, tell, tid, toMain } from "./util.js";
 
 const openIn = (i) => `Open in ${{ jira: "Jira", slack: "Slack" }[i.source] ?? "the browser"}`;
 const ASKS = { prompt: "Waits for your permission", question: "A worker asks", decision: "The orchestrator asks", point: "Kept for today", close: "Done, may it be closed?" };
@@ -269,7 +269,7 @@ export class Inbox extends History {
 
   // An item of another module: what it says, its buttons, and the way to its own page, which has everything else.
   feedPane(t, r) {
-    const e = r.e, done = this.pressed?.[r.id] ?? {}, open = (e.links ?? []).map(([label, url], n) => this.button(t, `fe-l${n}`, label, () => exec("open", [url]), { small: true, icon: "external-link" }));
+    const e = r.e, done = this.pressed?.[r.id] ?? {}, open = (e.links ?? []).filter(([, url]) => isWeb(url)).map(([label, url], n) => this.button(t, `fe-l${n}`, label, () => exec("open", [url]), { small: true, icon: "external-link" }));
     const click = (b) => (cx) => {
       if (this.pressed?.[r.id]?.busy) return; this.pressed = { ...this.pressed, [r.id]: { busy: b.busy ?? `${b.label}…` } }; cx.notify();
       cx.spawn(async (cx) => { const x = await press(r, b); this.pressed = { ...this.pressed, [r.id]: x.stays ? {} : { ...x, b } }; if (x.ok && b.say) crew(["say", "--about", this.about(r), "--", b.say], cx, "Your message", "Sent to the orchestrator"); this.reloadFeeds?.(cx); cx.notify(); });
