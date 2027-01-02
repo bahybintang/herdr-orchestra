@@ -1,6 +1,6 @@
 # GitHub PRs in Herdr
 
-The pull requests that wait for you, and your own, in a window over Herdr. Open one, read its text, checks and changed files, and review, comment or merge it.
+Clear your review queue without leaving the terminal. The pull requests that wait for you, and your own, in a window over Herdr: read the text, the checks and the diff, then review, comment or merge.
 
 ![GitHub PRs in Herdr](preview.png)
 

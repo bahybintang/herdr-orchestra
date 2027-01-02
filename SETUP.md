@@ -1,6 +1,6 @@
 # Setup
 
-For the agent that installs Herdr Orchestra on somebody's Mac. Follow it from top to bottom. The person asked for **everything** or for one or more modules by name. The main part is `crew`, the orchestration; the others are optional pages around it.
+For the agent that installs Herdr Orchestra on somebody's Mac. Follow it from top to bottom. The person asked for **everything** or for one or more modules by name. The main part is `crew`, the multi-agent orchestration: one orchestrator, a Claude Code worker per task, one Inbox. The others are optional and plug into it.
 
 | Name | What it is | It needs |
 |---|---|---|

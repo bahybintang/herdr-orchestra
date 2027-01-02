@@ -1,6 +1,6 @@
 # Jira
 
-A page in Herdr with the open Jira tickets that are assigned to you. Read a ticket and its conversation, and comment, move, assign, rename or create one without leaving Herdr.
+Work your Jira queue without leaving the terminal. The open tickets that are assigned to you, on one page in Herdr. Read a ticket and its conversation, and comment, move, assign, rename or create one.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="../../docs/images/jira-alone-light.png">

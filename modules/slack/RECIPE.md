@@ -1,6 +1,6 @@
 # Slack for Herdr Orchestra
 
-Slack messages that name you, or a group you are in, as items in the Inbox of Herdr Orchestra.
+Your Slack mentions, in the same Inbox as your agents: messages that name you, or a group you are in, become items in the Inbox of Herdr Orchestra.
 
 ![A Slack message in the Inbox](preview.png)
 

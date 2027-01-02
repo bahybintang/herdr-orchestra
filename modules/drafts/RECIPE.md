@@ -1,6 +1,6 @@
 # Drafts for Herdr Orchestra
 
-Takes "unsent draft" off the list of open points once the Slack message or the mail was sent.
+Closes the loop on your drafts: it detects when the Slack message or the mail was sent, and takes "unsent draft" off your open points.
 
 ![The Inbox of Herdr Orchestra, where open points stand on their day](preview.png)
 

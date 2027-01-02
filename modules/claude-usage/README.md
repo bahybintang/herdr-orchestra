@@ -1,6 +1,6 @@
 # Claude usage
 
-A window in Herdr with how much of your Claude limits is used and when they start again, what Claude Code costs, and how busy this Mac is.
+Know what your agents burn. Claude limits with their reset times, estimated Claude Code spend at list prices, and the load of this Mac, in one window over Herdr.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="../../docs/images/usage-alone-light.png">

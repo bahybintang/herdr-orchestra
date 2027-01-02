@@ -1,6 +1,6 @@
 # GitHub PRs
 
-A page in Herdr with the pull requests that wait for your review, and the ones you opened. Read the description, the conversation and the changes, and answer without leaving Herdr: comment (also on a line), approve, request changes, add a reviewer, merge or close.
+Clear your review queue without leaving the terminal. The pull requests that wait for your review, and the ones you opened, on one page in Herdr. Read the description, the conversation and the diff, then comment (also on a line), approve, request changes, add a reviewer, merge or close.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="../../docs/images/prs-alone-light.png">

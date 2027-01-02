@@ -1,8 +1,8 @@
 # Herdr Orchestra
 
-One chat that runs your coding agents. You say what you want done. The orchestrator starts a worker for each task, follows them, answers what it can, and brings you only the questions that are yours.
+Stop babysitting terminals. One orchestrator runs your whole agent swarm: it dispatches a Claude Code worker per task, queues the overflow, clears blockers and escalates only what needs a human. Triage it all from one Inbox with one-click answers. PRs, Jira, Slack, cost tracking and AI on-call plug right in.
 
-It lives in [Herdr](https://herdr.dev), a terminal app for macOS, and works with [Claude Code](https://claude.com/claude-code).
+Multi-agent orchestration for [Claude Code](https://claude.com/claude-code), inside [Herdr](https://herdr.dev), a terminal app for macOS.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/images/crew-light.png">
@@ -27,11 +27,11 @@ You need a Mac, Herdr, Claude Code and Python 3.9 or newer, which comes with App
 
 ## How it works
 
-### 1. You say what you want, in one chat
+### 1. Drop your backlog into one chat
 
 Several things in one message are fine: each becomes a task with a worker of its own. The orchestrator writes the brief, picks the folder and keeps the list. It edits no files itself, so it stays free to talk to you.
 
-### 2. Each worker has its own tab
+### 2. Parallel workers, each in its own tab
 
 A worker is a normal Claude Code session in a terminal tab. Open it, read along, type in it. Two workers in one repository each get a git worktree. You set how many work at the same time; the rest wait in line.
 
@@ -40,7 +40,7 @@ A worker is a normal Claude Code session in a terminal tab. Open it, read along,
   <img alt="A worker in its tab, with its task, cost and latest message beside it" src="docs/images/worker-dark.png">
 </picture>
 
-### 3. Only your questions reach you
+### 3. Human in the loop, only when it counts
 
 A worker that is stuck asks. The orchestrator answers what it can, and the rest waits in the Inbox, with the facts you need and answers to click. Slack mentions and Jira tickets can come here too, sorted into "needs you" and "can wait".
 
@@ -49,7 +49,7 @@ A worker that is stuck asks. The orchestrator answers what it can, and the rest 
   <img alt="The Inbox: a worker's question with two answers, a Slack message and a Jira ticket" src="docs/images/inbox-dark.png">
 </picture>
 
-### 4. You can see what was done
+### 4. Every run on the record
 
 Every task stays in the history, with its outcome and its estimated cost.
 
@@ -66,12 +66,12 @@ Each adds a page or a source beside the orchestrator. Turn it off if you do not 
 
 | | What it adds | Only this one: paste this |
 |---|---|---|
-| [GitHub PRs](modules/github-prs/README.md) | Review, comment and merge in Herdr | `Add the GitHub PRs page to my Herdr: clone https://github.com/bahybintang/herdr-orchestra and follow its SETUP.md for the module github-prs only.` |
-| [Jira](modules/jira/README.md) | Your open tickets in Herdr | `Add the Jira page to my Herdr: clone https://github.com/bahybintang/herdr-orchestra and follow its SETUP.md for the module jira only.` |
-| [Slack](modules/slack/README.md) | Messages that name you, in the Inbox | `Add Slack to my Herdr: clone https://github.com/bahybintang/herdr-orchestra and follow its SETUP.md for the module slack only.` |
+| [GitHub PRs](modules/github-prs/README.md) | Your review queue in Herdr: review, comment and merge | `Add the GitHub PRs page to my Herdr: clone https://github.com/bahybintang/herdr-orchestra and follow its SETUP.md for the module github-prs only.` |
+| [Jira](modules/jira/README.md) | Your open tickets in Herdr: read, comment, move and create | `Add the Jira page to my Herdr: clone https://github.com/bahybintang/herdr-orchestra and follow its SETUP.md for the module jira only.` |
+| [Slack](modules/slack/README.md) | Your mentions, triaged in the Inbox | `Add Slack to my Herdr: clone https://github.com/bahybintang/herdr-orchestra and follow its SETUP.md for the module slack only.` |
 | [Drafts](modules/drafts/README.md) | Sees when a Slack or Gmail draft of a task was sent, and takes it off your list | `Add Drafts to my Herdr: clone https://github.com/bahybintang/herdr-orchestra and follow its SETUP.md for the module drafts only.` |
-| [Claude usage](modules/claude-usage/README.md) | Limits, estimated costs, and how busy the Mac is | `Add the Claude usage window to my Herdr: clone https://github.com/bahybintang/herdr-orchestra and follow its SETUP.md for the module claude-usage only.` |
-| [On-call agent](modules/on-call/README.md) | Looks into your alerts first, and pages you when it must. Never installed unasked | `Add the on-call agent to my Herdr: clone https://github.com/bahybintang/herdr-orchestra and follow its SETUP.md for the module on-call only.` |
+| [Claude usage](modules/claude-usage/README.md) | Cost tracking: limits, estimated spend, and the load of the Mac | `Add the Claude usage window to my Herdr: clone https://github.com/bahybintang/herdr-orchestra and follow its SETUP.md for the module claude-usage only.` |
+| [On-call agent](modules/on-call/README.md) | AI first responder: investigates your alerts, and pages you when it must. Never installed unasked | `Add the on-call agent to my Herdr: clone https://github.com/bahybintang/herdr-orchestra and follow its SETUP.md for the module on-call only.` |
 
 | | |
 |---|---|

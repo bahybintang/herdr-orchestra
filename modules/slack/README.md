@@ -1,6 +1,6 @@
 # Slack
 
-Slack messages that name you, or a group you are in, in the Inbox of [crew](../../crew). An item shows the person's own words, and it leaves when you answered in the thread.
+Your Slack mentions, in the same Inbox as your agents. Messages that name you, or a group you are in, land in the Inbox of [crew](../../crew). An item shows the person's own words, and it leaves when you answered in the thread.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="../../docs/images/inbox-light.png">

@@ -1,6 +1,6 @@
 # Drafts
 
-A task often ends with a draft: a Slack message or a mail that you send yourself. [crew](../../crew) keeps "unsent draft" as an open point. This module sees when the draft was sent, and takes the point off your list.
+Closes the loop on your drafts. An agent leaves a Slack message or a mail for you to send, and [crew](../../crew) keeps "unsent draft" as an open point. This module detects when you sent it, and takes the point off your list.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="../../docs/images/inbox-light.png">

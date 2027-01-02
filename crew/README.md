@@ -1,6 +1,6 @@
 # Crew
 
-One chat, the orchestrator, that runs your coding agents in Herdr. You say what you want done. It starts a worker for each task, answers what it can, and puts the rest in your Inbox.
+The orchestration engine of Herdr Orchestra. One orchestrator runs your agent swarm from a single chat: it dispatches a Claude Code worker per task, queues the overflow, clears blockers and escalates only what needs a human, to one Inbox.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="../docs/images/crew-light.png">

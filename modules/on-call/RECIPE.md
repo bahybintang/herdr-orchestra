@@ -1,6 +1,6 @@
 # On-call agent in Herdr
 
-An agent that takes your page: it looks into each alert first, writes down what it found, and wakes you only when it must. This mod is its page in Herdr: turn the agent on or off, read what it found for each alert, and answer what needs you.
+Your AI first responder: an agent that takes your page, investigates each alert first, writes down what it found, and wakes you only when it must. This mod is its page in Herdr: turn the agent on or off, read what it found for each alert, and answer what needs you.
 
 ![On-call agent in Herdr](preview.png)
 

@@ -1,6 +1,6 @@
 # Jira in Herdr
 
-Your open Jira tickets, in a window over Herdr. Read a ticket and its conversation, and comment, move, assign, rename or create one.
+Work your Jira queue without leaving the terminal. Your open tickets, in a window over Herdr: read a ticket and its conversation, and comment, move, assign, rename or create one.
 
 ![Jira in Herdr](preview.png)
 

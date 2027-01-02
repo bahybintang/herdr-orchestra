@@ -1,6 +1,6 @@
 # On-call agent
 
-An always-on helper for one engineer on call. It watches Opsgenie, PagerDuty or both while you are the primary, acknowledges alerts within seconds, and starts a read-only investigator for each one. It pages you only when an alert is real, or when a serious alert cannot be settled.
+Your AI first responder. An always-on agent for one engineer on call: it watches Opsgenie, PagerDuty or both while you are the primary, acknowledges alerts within seconds, and starts a read-only investigator for each one. It pages you only when an alert is real, or when a serious alert cannot be settled.
 
 It runs without Herdr. In Herdr it also has a page with the on/off switch, and its investigations can run in tabs you can open. With [crew](../../README.md) what needs you is in the Inbox too, and you can hand an alert to a worker.
 
