@@ -1,6 +1,6 @@
 # Herdr Orchestra
 
-One chat that runs your coding agents. You talk to an orchestrator; it starts a worker for each task, and its tasks stand in a tree at the left, under their projects. What only you can answer stands at the right, with buttons. It is calm and dark gray (or white), with one blue.
+Stop babysitting terminals. One orchestrator runs your whole agent swarm: it dispatches a Claude Code worker per task, queues the overflow, clears blockers and escalates only what needs a human. Triage it all from one Inbox with one-click answers. PRs, Jira, Slack, cost tracking and AI on-call plug right in.
 
 ![Herdr Orchestra](preview.png)
 

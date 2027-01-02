@@ -1,6 +1,6 @@
 # Jira in Herdr
 
-Your open Jira tickets in a window over Herdr: the list at the left, the ticket with its conversation at the right. Read, comment, move, assign, rename or create one.
+Your open Jira tickets, in a window over Herdr. Read a ticket and its conversation, and comment, move, assign, rename or create one.
 
 ![Jira in Herdr](preview.png)
 
