@@ -173,13 +173,9 @@ export default class Prs extends Outside {
       f.write && { id: "rev", label: "Add a reviewer…", act: () => this.setMode(r, "reviewer") },
       ...methods.filter((_m, i) => i > 0 || review).map((m) => row(`m-${m}`, ...merge(m))),
       auto &&
-        row(
-          "auto",
-          "Merge when ready",
-          `Click again to let it merge into ${f.base} by itself when it is ready`,
-          "auto",
-          { value: f.methods[0] },
-        ),
+        row("auto", "Merge when ready", `Click again. It merges into ${f.base} when ready`, "auto", {
+          value: f.methods[0],
+        }),
       f.auto_on && row("autooff", "Cancel automatic merge", "Click again to cancel it", "auto-off"),
       f.write &&
         f.gate === "BEHIND" &&

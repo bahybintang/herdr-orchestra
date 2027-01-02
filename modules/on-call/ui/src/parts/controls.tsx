@@ -1,4 +1,4 @@
-import { CheckIcon, ChevronDownIcon, LoaderCircleIcon, MinusIcon, PlusIcon } from 'lucide-react'
+import { CheckIcon, ChevronDownIcon, LoaderCircleIcon, MinusIcon, MousePointerClickIcon, PlusIcon } from 'lucide-react'
 import { createContext, use, useEffect, useId, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react'
 import { Select as S } from 'radix-ui'
 import { cx } from '../lib/cx'
@@ -15,35 +15,42 @@ export function Button({ kind = 'line', busy, off, icon, className, children, on
 
 export const Out = ({ href, kind = 'line', className, children }: { href: string; kind?: Kind; className?: string; children: ReactNode }) => <a href={href} target="_blank" rel="noreferrer" className={cx('btn', 'btn-' + kind, className)}>{children}</a>
 
-const Note = createContext<(text: string | null) => void>(() => {})
+const Note = createContext<(note: Said) => void>(() => {})
+/** What a second click would do. `plain`: only the words, because the button itself shows the pointer and the bar. */
+export type Said = { text: string; plain?: boolean } | null
+/** It stands below what was clicked, never above it, so that the button stays under the pointer. */
+export function Again({ note, className }: { note: Said; className?: string }) {
+  return <div role="status" className={cx(note && className)}>{note?.plain && <p className="text-small text-warn [overflow-wrap:anywhere]">{note.text}</p>}{note && !note.plain && <p className="flex w-fit max-w-full items-center gap-2 rounded-control border border-warn bg-warn/15 px-2.5 py-1.5 text-small font-medium text-fg"><MousePointerClickIcon aria-hidden className="size-4 shrink-0 text-warn" />
+    <span className="min-w-0 [overflow-wrap:anywhere]">{note.text}</span><span aria-hidden className="h-1 w-9 shrink-0 overflow-hidden rounded-full bg-warn/25"><span className="fuse block h-full rounded-full bg-warn" /></span></p>}</div>
+}
 /** Buttons in a row. What a second click would do stands below them. */
-export function Actions({ children, className, tone = 'text-warn' }: { children: ReactNode; className?: string; tone?: string }) {
-  const [note, set] = useState<string | null>(null)
-  return <Note value={set}><div className={className}><div className="flex flex-wrap items-center gap-2">{children}</div><p role="status" className={cx('text-small', tone, note && 'pt-1.5')}>{note}</p></div></Note>
+export function Actions({ children, className }: { children: ReactNode; className?: string }) {
+  const [note, set] = useState<Said>(null)
+  return <Note value={set}><div className={className}><div className="flex flex-wrap items-center gap-2">{children}</div><Again note={note} className="pt-2" /></div></Note>
 }
 export const NoteSlot = Note
 
 /** Asks once more, for four seconds. For what is sent, given away, opened to others, stopped or lost. */
-export function useTwice(sure: string, run: () => void, on = true) {
+export function useTwice(sure: string, run: () => void, on = true, plain = false) {
   const [armed, set] = useState(false), note = use(Note), timer = useRef(0)
   const calm = () => { clearTimeout(timer.current); set(false); note(null) }
   useEffect(() => () => { clearTimeout(timer.current); note(null) }, [note])
-  return { armed, click: () => { if (!on || armed) { calm(); run() } else { set(true); note(sure); timer.current = window.setTimeout(calm, 4000) } } }
+  return { armed, click: () => { if (!on || armed) { calm(); run() } else { set(true); note({ text: sure, plain }); timer.current = window.setTimeout(calm, 4000) } } }
 }
 export function Twice({ sure, run, ask = true, ...p }: Omit<ButtonProps, 'onClick'> & { sure: string; run: () => void; ask?: boolean }) {
-  const { armed, click } = useTwice(sure, run, ask)
-  return <Button {...p} className={cx(p.className, armed && 'outline-2 outline-offset-2 outline-warn')} onClick={click} />
+  const { armed, click } = useTwice(sure, run, ask, true)
+  return <Button {...p} className={cx(p.className, armed && 'again')} onClick={click}>{armed && <MousePointerClickIcon aria-hidden />}{p.children}</Button>
 }
 
-export function Switch({ on, set, name, off, busy }: { on: boolean; set: (on: boolean) => void; name: string; off?: boolean; busy?: boolean }) {
+export function Switch({ on, set, name, off, busy, again }: { on: boolean; set: (on: boolean) => void; name: string; off?: boolean; busy?: boolean; again?: boolean }) {
   return <button type="button" role="switch" aria-checked={on} aria-label={name} aria-disabled={off || busy || undefined} onClick={() => { if (!off && !busy) set(!on) }}
-    className={cx('relative h-[18px] w-8 shrink-0 rounded-full border transition-colors after:absolute after:-inset-3 forced-colors:border-2', on ? 'border-transparent bg-accent' : 'border-field bg-selected', (off || busy) && 'opacity-45')}>
-    <span className={cx('absolute top-px left-px size-3.5 rounded-full bg-white shadow-sm shadow-black/30 transition-transform forced-colors:bg-current', on && 'translate-x-3.5', busy && 'animate-pulse')} /></button>
+    className={cx('relative h-[18px] w-8 shrink-0 rounded-full border transition-colors after:absolute after:-inset-3 forced-colors:border-2', again ? 'again border-transparent bg-warn' : on ? 'border-transparent bg-accent' : 'border-field bg-selected', (off || busy) && 'opacity-45')}>
+    <span className={cx('absolute top-px left-px grid size-3.5 place-items-center rounded-full bg-white shadow-sm shadow-black/30 transition-transform forced-colors:bg-current', on && 'translate-x-3.5', busy && 'animate-pulse')}>{again && <MousePointerClickIcon aria-hidden className="size-2.5 text-black" />}</span></button>
 }
 /** A switch that asks once more before one of its two values. */
 export function SwitchTwice({ sure, asks, ...p }: Parameters<typeof Switch>[0] & { sure: string; asks: (next: boolean) => boolean }) {
   const { armed, click } = useTwice(sure, () => p.set(!p.on), asks(!p.on))
-  return <span className={cx('flex rounded-full', armed && 'outline-2 outline-offset-2 outline-warn')}><Switch {...p} set={click} /></span>
+  return <Switch {...p} set={click} again={armed} />
 }
 
 export type Options = readonly (readonly [string, string])[]

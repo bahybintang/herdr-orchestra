@@ -7,7 +7,7 @@ import { back, go, to, useNarrow, useRoute } from '../lib/route'
 import { setTheme, useTheme, type Theme } from '../lib/theme'
 import type { SettingField, SettingGroup, Settings } from '../lib/types'
 import { useAction } from '../lib/use-action'
-import { Actions, Button, Segmented, Select, Spin, Stepper, Switch, SwitchTwice, Twice, type Options } from '../parts/controls'
+import { Actions, Again, Button, Segmented, Select, Spin, Stepper, Switch, SwitchTwice, Twice, type Options } from '../parts/controls'
 import { Letters, Loading, Rows, Says, Section, Setting } from '../parts/rows'
 
 const NEW = 'customer:'
@@ -45,7 +45,7 @@ function Quick({ field: f, save }: { field: SettingField; save: Save }) {
   if (isSwitch(f)) { const p = { name, on: value === 'true', busy, set: (on: boolean) => put(String(on)) }; return <Setting {...row}>{asks ? <SwitchTwice {...p} sure={asks[1]} asks={next => String(next) === asks[0]} /> : <Switch {...p} />}</Setting> }
   if (f.kind === 'number') return <Setting {...row}><Stepper name={name} value={Number(value) || f.low || 0} set={(n, wait) => put(String(n), wait)} low={f.low ?? 0} high={f.high ?? 999999} step={f.step} decimals={f.decimals} unit={f.unit === '$' ? undefined : f.unit} before={f.unit === '$' ? '$' : undefined} /></Setting>
   const pick = (v: string) => { if (asks?.[0] === v && !sure) { setSure(true); return } setSure(false); put(v) }
-  return <Setting wide="fill" {...row} below={sure && <p role="status" className="text-small text-warn">{asks[1]}</p>}><Choice field={f} value={value} set={pick} off={busy} /></Setting>
+  return <Setting wide="fill" {...row} below={sure && <Again note={{ text: asks[1] }} />}><Choice field={f} value={value} set={pick} off={busy} /></Setting>
 }
 /** The model of one priority and how hard it thinks, side by side, because they are chosen together. */
 function Pair({ model, effort, save }: { model: SettingField; effort: SettingField; save: Save }) {

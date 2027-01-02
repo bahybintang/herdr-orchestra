@@ -365,7 +365,8 @@ export class SidebarMenu {
           const row = h_flex()
             .id(`menu-item-${i}`)
             .w_full()
-            .h(28)
+            .min_h(28)
+            .py(4)
             .pl(8)
             .pr(item.more ? 0 : 8)
             .gap(8)
@@ -382,7 +383,7 @@ export class SidebarMenu {
               cx.notify();
             })
             .child(item.lead ? item.lead(t) : icon(t, item.icon, 16))
-            .child(text(t, item.label).flex_1().min_w(0).truncate())
+            .child(text(t, item.label).flex_1().min_w(0))
             .when(Boolean(item.hint), (el) => el.child(text(t, item.hint, "small", "dim").flex_none()))
             .when(Boolean(item.checked), (el) => el.child(icon(t, "check", 14, "foreground")))
             .when(color, (el) => el.child(icon(t, `chevron-${this.colors ? "down" : "right"}`, 14)))

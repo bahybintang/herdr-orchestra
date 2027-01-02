@@ -61,6 +61,48 @@ export const letters = (t, name, color, size = 16) =>
     .text_color(color ?? t.muted)
     .child(name);
 
+// ---- the second click looks the same everywhere: this color on the button or row, the clicking pointer in place of
+// its icon, the words, and a bar that runs out when the first click is taken back. What was clicked stays under the
+// pointer: a button keeps its size and place, and a row grows by one line, whichever row it is, so that no other row's
+// growing or shrinking moves it away. `asks` comes from asks() in base.js:
+// false, "set" (the first drawing, the bar is full) or "runs" (the bar shrinks). Red only for what ends something.
+export const WAIT = 4000;
+export const warnTone = (t, danger) => (danger ? t.blocked : t.working);
+const tint = (c, alpha = "24") => (/^#[0-9a-f]{6}$/i.test(c ?? "") ? `${c}${alpha}` : c);
+// Its width is in pixels, because Herdr does not animate a share of the width.
+export const fuse = (t, id, asks, danger, h = 4) =>
+  div()
+    .w(36)
+    .h(h)
+    .flex_none()
+    .rounded_full()
+    .overflow_hidden()
+    .bg(tint(warnTone(t, danger), "40"))
+    .child(
+      div()
+        .id(`${id}-fuse`)
+        .h(h)
+        .rounded_full()
+        .bg(warnTone(t, danger))
+        .w(asks === "runs" ? 0 : 36)
+        .transition("width", { duration: WAIT - 100, easing: "linear" }),
+    );
+// What the second click does, below a switch or a choice in the settings, which have no words of their own.
+export const again = (t, id, s, asks, danger) =>
+  h_flex()
+    .id(`${id}-again`)
+    .px(10)
+    .py(7)
+    .gap(8)
+    .items_center()
+    .rounded(R.control)
+    .border(1)
+    .border_color(warnTone(t, danger))
+    .bg(tint(warnTone(t, danger)))
+    .child(icon(t, "mouse-pointer-click", 16, warnTone(t, danger)))
+    .child(text(t, s, "small").min_w(0).font_medium())
+    .child(fuse(t, id, asks, danger));
+
 const KIND = {
   // background, line, text
   normal: (t) => [t.raised, t.input, t.foreground],
@@ -70,20 +112,24 @@ const KIND = {
 };
 // kind: normal, main (one per view), danger, quiet (icons). small: 28 high, for bars, cards and the side panel. The
 // reason of a button that is off stands near it.
-export function button(t, id, label, act, { kind = "normal", small, off, on, tip, name, icon: pic, lead } = {}) {
-  const [bg, line, color] = off
+export function button(t, id, label, act, { kind = "normal", small, off, on, asks, tip, name, icon: pic, lead } = {}) {
+  const warn = asks && warnTone(t, kind === "danger"),
+    [bg, line, color] = off
       ? [undefined, t.border, t.dim]
-      : on
-        ? [t.selected, kind === "quiet" ? undefined : t.input, t.foreground]
-        : KIND[kind](t),
+      : asks
+        ? [tint(warn), warn, t.foreground]
+        : on
+          ? [t.selected, kind === "quiet" ? undefined : t.input, t.foreground]
+          : KIND[kind](t),
     quiet = kind === "quiet",
+    inside = asks && label && !pic, // the pointer takes the place of the padding: 3 + 14 + 4 + 3 is 12 + 12
     h = small ? 28 : 32;
   return h_flex()
     .id(id)
     .flex_none()
     .h(h)
-    .px(!label ? 0 : small ? 10 : 12)
-    .gap(6)
+    .px(!label ? 0 : inside ? (quiet ? 2 : 3) : small ? 10 : 12)
+    .gap(inside ? (small ? 2 : 4) : 6)
     .items_center()
     .justify_center()
     .rounded(R.control)
@@ -93,7 +139,7 @@ export function button(t, id, label, act, { kind = "normal", small, off, on, tip
     .role("button")
     .accessibility_label(name ?? (typeof label === "string" && label ? label : (tip ?? id)))
     .when(!label, (el) => el.w(h))
-    .when(!quiet, (el) => el.border(1).border_color(line))
+    .when(!quiet || Boolean(asks), (el) => el.border(1).border_color(line))
     .when(Boolean(bg), (el) => el.bg(bg))
     .when(Boolean(tip), (el) => el.tooltip(tip))
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
@@ -101,7 +147,13 @@ export function button(t, id, label, act, { kind = "normal", small, off, on, tip
       el
         .cursor_pointer()
         .hover((s) =>
-          kind === "main" && !on ? s.opacity(0.9) : quiet ? s.bg(t.hover).text_color(t.foreground) : s.bg(t.hover),
+          asks
+            ? s.bg(tint(warn, "38"))
+            : kind === "main" && !on
+              ? s.opacity(0.9)
+              : quiet
+                ? s.bg(t.hover).text_color(t.foreground)
+                : s.bg(t.hover),
         )
         .on_click((_e, cx) => {
           cx.stop_propagation();
@@ -110,20 +162,31 @@ export function button(t, id, label, act, { kind = "normal", small, off, on, tip
         }),
     )
     .when(Boolean(lead), (el) => el.child(lead))
-    .when(Boolean(pic), (el) =>
+    .when(Boolean(pic || asks), (el) =>
       el.child(
         icon(
           t,
-          pic,
-          label && small ? 14 : 16,
-          off ? "dim" : kind === "main" && !on ? "solid_foreground" : on ? "foreground" : "muted",
+          asks ? "mouse-pointer-click" : pic,
+          inside ? (small ? 12 : 14) : label && small ? 14 : 16,
+          off ? "dim" : asks ? warn : kind === "main" && !on ? "solid_foreground" : on ? "foreground" : "muted",
         ),
       ),
     )
-    .when(Boolean(label), (el) => el.child(label));
+    .when(Boolean(label), (el) => el.child(label))
+    .when(Boolean(asks), (el) =>
+      el.relative().child(
+        h_flex()
+          .absolute()
+          .left(0)
+          .right(0)
+          .bottom(1)
+          .justify_center()
+          .child(fuse(t, id, asks, kind === "danger", 2)),
+      ),
+    );
 }
 // The round button of a message box.
-export const sendButton = (t, id, act, off, tip = "Send") =>
+export const sendButton = (t, id, act, off, tip = "Send", asks) =>
   h_flex()
     .id(id)
     .size(32)
@@ -131,7 +194,8 @@ export const sendButton = (t, id, act, off, tip = "Send") =>
     .rounded_full()
     .items_center()
     .justify_center()
-    .bg(off ? t.selected : t.solid)
+    .bg(off ? t.selected : asks ? t.popover : t.solid)
+    .when(Boolean(asks), (el) => el.border(1).border_color(warnTone(t)))
     .role("button")
     .accessibility_label(tip)
     .tooltip(tip)
@@ -146,7 +210,9 @@ export const sendButton = (t, id, act, off, tip = "Send") =>
           cx.notify();
         }),
     )
-    .child(icon(t, "arrow-up", 16, off ? "dim" : "solid_foreground"));
+    .child(
+      icon(t, asks ? "mouse-pointer-click" : "arrow-up", 16, off ? "dim" : asks ? warnTone(t) : "solid_foreground"),
+    );
 
 // Content below a trigger, over the page. What opened it closes it: `shut` runs on a press outside.
 export function under(id, trigger, content, shut, anchor) {
@@ -154,25 +220,27 @@ export function under(id, trigger, content, shut, anchor) {
     .when(Boolean(anchor), (el) => el.anchor(anchor))
     .when(Boolean(content), (el) => el.content(shut ? content.on_mouse_down_out((_e, cx) => shut(cx)) : content));
 }
-// Says what a second click does, below the button, so that the button keeps its text and width.
-export const note = (t, s, danger) =>
-  div()
+// Says what a second click does, below the button, so that the button keeps its text and width. `bar`: a fuse, for a
+// switch, which has no room for its own.
+export const note = (t, s, danger, bar) =>
+  h_flex()
+    .gap(10)
+    .items_center()
     .mt(4)
     .max_w(320)
     .px(10)
     .py(7)
     .rounded(R.control)
     .border(1)
-    .border_color(danger ? t.blocked : t.input)
+    .border_color(warnTone(t, danger))
     .bg(t.popover)
     .shadow_lg()
-    .text_size(SIZE.small)
-    .line_height(LINE.small)
-    .text_color(t.foreground)
-    .child(s);
+    .child(text(t, s, "small").min_w(0))
+    .when(Boolean(bar), (el) => el.child(bar));
 // Rows of a menu: { id, label, icon, act, sub, sure, danger, off, on }. `null` is a line between groups, { head } a
-// group's name.
-export function menu(t, id, rows, armed, width = 240) {
+// group's name. asks(arm) says whether that row waits for its second click. A long text goes on in a second line, so a
+// menu has no fixed height.
+export function menu(t, id, rows, asks, width = 240) {
   return v_flex()
     .id(id)
     .w(width)
@@ -189,11 +257,12 @@ export function menu(t, id, rows, armed, width = 240) {
           ? div().id(`${id}-line-${n}`).w_full().h(1).my(4).bg(t.border)
           : r.head
             ? text(t, r.head, "small", "muted").px(8).pt(6).pb(4)
-            : (r.el ?? menuRow(t, `${id}-${r.id}`, r, armed === r.arm)),
+            : (r.el ?? menuRow(t, `${id}-${r.id}`, r, Boolean(r.sure) && asks?.(r.arm))),
       ),
     );
 }
-export function menuRow(t, id, r, armed) {
+export function menuRow(t, id, r, asks) {
+  const warn = asks && warnTone(t, r.danger);
   return h_flex()
     .id(id)
     .w_full()
@@ -206,13 +275,13 @@ export function menuRow(t, id, r, armed) {
     .role("menu_item")
     .text_size(SIZE.body)
     .line_height(LINE.body)
-    .text_color(r.off ? t.dim : r.danger || (armed && r.sure) ? t.blocked : t.foreground)
-    .when(Boolean(armed), (el) => el.bg(t.selected))
+    .text_color(r.off ? t.dim : r.danger && !asks ? t.blocked : t.foreground)
+    .when(Boolean(asks), (el) => el.min_h(48).px(7).py(3).border(1).border_color(warn).bg(tint(warn)))
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .when(!r.off, (el) =>
       el
         .cursor_pointer()
-        .hover((s) => s.bg(t.selected))
+        .hover((s) => s.bg(asks ? tint(warn, "38") : t.selected))
         .on_click((_e, cx) => {
           cx.stop_propagation();
           r.act(cx);
@@ -220,15 +289,18 @@ export function menuRow(t, id, r, armed) {
         }),
     )
     .when(Boolean(r.lead), (el) => el.child(r.lead))
-    .when(Boolean(r.icon), (el) => el.child(icon(t, r.icon, 16, r.danger ? "blocked" : "muted")))
+    .when(Boolean(r.icon || asks), (el) =>
+      el.child(icon(t, asks ? "mouse-pointer-click" : r.icon, 16, asks ? warn : r.danger ? "blocked" : "muted")),
+    )
     .child(
       div()
         .flex_1()
         .min_w(0)
-        .when(!armed, (el) => el.truncate())
-        .child(armed && r.sure ? r.sure : r.label),
+        .when(Boolean(asks), (el) => el.font_medium())
+        .child(asks ? r.sure : r.label),
     )
-    .when(Boolean(r.sub) && !armed, (el) =>
+    .when(Boolean(asks), (el) => el.child(fuse(t, id, asks, r.danger)))
+    .when(Boolean(r.sub) && !asks, (el) =>
       el.child(div().flex_none().text_size(SIZE.small).text_color(t.muted).child(r.sub)),
     )
     .when(Boolean(r.on), (el) => el.child(icon(t, "check", 14, "foreground")));
@@ -308,7 +380,7 @@ export const parts = (t, id, options, at, pick) =>
 
 // ---- inputs. On or off: toggle. Two to four short choices: segmented. Five or more: select. A number: stepper. Text:
 // field.
-export const toggle = (t, id, on, act, { off, name } = {}) =>
+export const toggle = (t, id, on, act, { off, name, asks } = {}) =>
   div()
     .id(id)
     .w(32)
@@ -320,7 +392,7 @@ export const toggle = (t, id, on, act, { off, name } = {}) =>
     .role("switch")
     .aria_selected(Boolean(on))
     .accessibility_label(`${name ?? id}, ${on ? "on" : "off"}`)
-    .bg(on ? t.accent : t.input)
+    .bg(asks ? warnTone(t) : on ? t.accent : t.input)
     .when(Boolean(on), (el) => el.justify_end())
     .when(Boolean(off), (el) => el.opacity(0.5))
     .when(!off, (el) =>
@@ -329,7 +401,15 @@ export const toggle = (t, id, on, act, { off, name } = {}) =>
         cx.notify();
       }),
     )
-    .child(div().size(14).rounded_full().bg("#ffffff"));
+    .child(
+      h_flex()
+        .size(14)
+        .rounded_full()
+        .items_center()
+        .justify_center()
+        .bg("#ffffff")
+        .when(Boolean(asks), (el) => el.child(icon(t, "mouse-pointer-click", 10, "#18181b"))),
+    );
 export const segmented = (t, id, options, at, pick, off) =>
   h_flex()
     .flex_none()
@@ -680,6 +760,54 @@ export const heading = (t, name, n) =>
     .gap(6)
     .child(text(t, name, "small", "muted").font_medium())
     .when(n !== undefined && n !== null, (el) => el.child(text(t, String(n), "small", "dim")));
+// An answer or a start in a list of them: its number and its words, and on the right what a click does.
+export function choice(t, id, n, label, asks, act, { tight, hint = "", last } = {}) {
+  return h_flex()
+    .id(id)
+    .when(!n, (el) => el.rounded_t(R.card - 1)) // its ground ends at the corners of the card around it
+    .when(Boolean(last), (el) => el.rounded_b(R.card - 1))
+    .w_full()
+    .flex_none()
+    .min_h(tight ? 30 : 38)
+    .px(tight ? 10 : 12)
+    .py(tight ? 5 : 8)
+    .gap(10)
+    .items_center()
+    .border_color(t.border)
+    .when(n > 0, (el) => el.border_t(1))
+    .bg(asks ? tint(t.working) : t.surface)
+    .cursor_pointer()
+    .hover((s) => s.bg(asks ? tint(t.working, "38") : t.hover))
+    .on_click((_e, cx) => {
+      act(cx);
+      cx.notify();
+    })
+    .child(
+      asks
+        ? h_flex()
+            .w(20)
+            .justify_center()
+            .flex_none()
+            .child(icon(t, "mouse-pointer-click", 16, "working"))
+        : key(t, String(n + 1)),
+    )
+    .child(
+      v_flex()
+        .flex_1()
+        .min_w(0)
+        .child(text(t, label, tight ? "small" : "body"))
+        .when(Boolean(asks), (el) =>
+          el.child(
+            h_flex()
+              .gap(8)
+              .items_center()
+              .child(text(t, "Click again to send", "small", "working").font_medium())
+              .child(fuse(t, id, asks)),
+          ),
+        ),
+    )
+    .when(Boolean(hint), (el) => el.child(text(t, hint, "small", "muted").flex_none()));
+}
 export const key = (t, label, on) =>
   h_flex()
     .h(20)

@@ -51,6 +51,10 @@
   .btn-line { @apply border-field bg-raised text-fg; } .btn-line:hover { background: color-mix(in srgb, var(--raised) 92%, var(--fg)); }
   .btn-bare { @apply border-transparent text-muted; } .btn-bare:hover { @apply bg-hover text-fg; }
   .btn-red { @apply border-field bg-raised text-bad; } .btn-red:hover { background: color-mix(in srgb, var(--raised) 90%, var(--bad)); }
+  .btn.again { --again: var(--warn); border-color: var(--again); background: color-mix(in srgb, var(--again) 18%, var(--raised)); color: var(--fg); position: relative; gap: 4px; padding-inline: 3px; }
+  .btn-red.again { --again: var(--bad); }
+  .btn.again svg { @apply size-3.5; color: var(--again); }
+  .btn.again::before { content: ""; position: absolute; bottom: 2px; left: calc(50% - 18px); width: 36px; height: 2px; border-radius: 1px; background: var(--again); transform-origin: left; animation: fuse-in 4s linear forwards; }
   .btn-icon { @apply w-8 px-0; }
   .btn[aria-disabled=true], .btn:disabled { @apply border-line bg-transparent text-dim; } .btn-bare[aria-disabled=true] { @apply border-transparent; }
 
@@ -77,10 +81,13 @@
 
 @utility scroll-y { overflow-y: auto; overscroll-behavior: contain; }
 @keyframes spin { to { transform: rotate(360deg) } }
+@keyframes fuse-in { to { transform: scaleX(0) } }
+@keyframes fuse { to { width: 0 } }
 @keyframes window-in { from { opacity: 0; transform: scale(.985) } }
 @keyframes fade-in { from { opacity: 0 } }
 @keyframes cover-in { from { transform: translateX(16px); opacity: 0 } }
 @utility spin { animation: spin .8s linear infinite; }
+@utility fuse { animation: fuse 4s linear forwards; }
 @utility window-in { animation: window-in .15s ease-out; }
 @utility fade-in { animation: fade-in .15s ease-out; }
 @media (width < 64rem) { .cover-in { animation: cover-in .15s ease-out; } }

@@ -5,7 +5,21 @@ import { exec, settings } from "herdr";
 import { History } from "./history.js";
 import { press } from "./feeds.js";
 import { openSheet } from "./open.js";
-import { EDGE, R, SIZE, WIDEST, bare, button, composer, empty, key, sendButton, steps, text as says } from "./ui.js";
+import {
+  EDGE,
+  R,
+  SIZE,
+  WIDEST,
+  bare,
+  button,
+  choice,
+  composer,
+  empty,
+  key,
+  sendButton,
+  steps,
+  text as says,
+} from "./ui.js";
 import {
   SOURCES,
   about,
@@ -76,42 +90,12 @@ export class Item extends History {
       prompt = f.kind === "prompt";
     const pick = (n, [label, message]) => {
       const id = `o-${r.id}-${n}`,
-        on = this.armed === id;
-      return h_flex()
-        .id(id)
-        .w_full()
-        .flex_none()
-        .px(tight ? 10 : 12)
-        .py(tight ? 5 : 9)
-        .gap(10)
-        .items_center()
-        .border_color(t.border)
-        .when(n > 0, (el) => el.border_t(1))
-        .bg(on ? t.selected : t.surface)
-        .cursor_pointer()
-        .hover((s) => s.bg(t.hover))
-        .text_size(tight ? 12.5 : 13)
-        .on_click((_e, cx) => {
-          this.arm(id, cx, (cx) => this.answer(r, message, cx));
-          cx.notify();
-        })
-        .child(key(t, String(n + 1), on))
-        .child(div().flex_1().min_w(0).line_height("20px").text_color(t.foreground).child(label))
-        .child(
-          div()
-            .flex_none()
-            .text_size(12)
-            .text_color(on ? t.accent : t.muted)
-            .child(
-              on
-                ? tight
-                  ? "Click again"
-                  : "Click again to send"
-                : n === 0 && f.kind !== "close" && !tight
-                  ? "Suggested"
-                  : "",
-            ),
-        );
+        hint = n === 0 && f.kind !== "close" && !tight ? "Suggested" : "";
+      return choice(t, id, n, label, this.asks(id), (cx) => this.arm(id, cx, (cx) => this.answer(r, message, cx)), {
+        tight,
+        hint,
+        last: n === f.options.length - 1,
+      });
     };
     const quietly =
       f.kind === "close"

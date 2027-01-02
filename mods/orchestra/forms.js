@@ -7,6 +7,7 @@ import { exec, settings } from "herdr";
 import { hue, oneLine, two } from "./common.js";
 import { Page } from "./page.js";
 import {
+  again,
   button,
   dot,
   heading,
@@ -484,14 +485,15 @@ export class Forms extends Page {
         if (ask && v === ask[0] && !f.g.add) this.arm(`c-${id}`, cx, () => this.put(f, x, v));
         else this.put(f, x, v);
       },
-      sure = this.armed === `c-${id}` ? text(t, ask[1], "small", "blocked").w_full() : null;
+      asks = this.asks(`c-${id}`),
+      sure = asks ? again(t, `c-${id}`, ask[1], asks) : null;
     if (flag(x))
       return setting(
         t,
         `s-${id}`,
         x.label,
         x.help,
-        toggle(t, `c-${id}`, s.pick === "true", (on, cx) => put(String(on), cx), { off, name: x.label }),
+        toggle(t, `c-${id}`, s.pick === "true", (on, cx) => put(String(on), cx), { off, name: x.label, asks }),
         { ...more, below: sure },
       );
     const beside = x.kind === "choice" && this.beside(f, x);

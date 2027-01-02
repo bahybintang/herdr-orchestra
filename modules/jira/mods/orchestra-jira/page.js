@@ -7,7 +7,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { settings } from "herdr";
 import { ago, cut } from "./common.js";
 import { Reading } from "./reading.js";
-import { EDGE, HEAD, PAGE, R, WIDEST, button, icon, key, row, steps, tag, text } from "./ui.js";
+import { EDGE, HEAD, PAGE, R, WIDEST, button, choice, icon, row, steps, tag, text } from "./ui.js";
 
 export const SLIM = 880; // below it what is chosen covers the list
 
@@ -181,27 +181,10 @@ export class Page extends Reading {
       .overflow_hidden()
       .children(
         opts.map(([label, message], n) => {
-          const id = `o-${r.id}-${n}`,
-            on = this.armed === id;
-          return h_flex()
-            .id(id)
-            .w_full()
-            .min_h(36)
-            .px(12)
-            .py(7)
-            .gap(10)
-            .items_center()
-            .when(n > 0, (el) => el.border_t(1).border_color(t.border))
-            .when(on, (el) => el.bg(t.selected))
-            .cursor_pointer()
-            .hover((s) => s.bg(on ? t.selected : t.hover))
-            .on_click((_e, cx) => {
-              this.arm(id, cx, (cx) => this.send(message, cx));
-              cx.notify();
-            })
-            .child(key(t, String(n + 1), on))
-            .child(text(t, label).flex_1().min_w(0))
-            .when(on, (el) => el.child(text(t, "Click again to send", "small", "accent").flex_none()));
+          const id = `o-${r.id}-${n}`;
+          return choice(t, id, n, label, this.asks(id), (cx) => this.arm(id, cx, (cx) => this.send(message, cx)), {
+            last: n === opts.length - 1,
+          });
         }),
       );
   }

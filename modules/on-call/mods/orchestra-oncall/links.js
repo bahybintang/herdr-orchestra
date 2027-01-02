@@ -5,7 +5,7 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { exec, notify, shared } from "herdr";
 import { Oncall, mood } from "./oncall.js";
-import { EDGE, WIDEST, icon, leads, note, rows, setting, tabs, text, toggle, under } from "./ui.js";
+import { EDGE, WIDEST, fuse, icon, leads, note, rows, setting, tabs, text, toggle, under } from "./ui.js";
 import { ago, clock, day, midnight } from "./common.js";
 
 const SWITCHES = [
@@ -180,7 +180,7 @@ export class Links extends Oncall {
               does = [p.takes.length && `it disconnects ${names(p.takes)}`, drops && `${drops} loses its VPN`]
                 .filter(Boolean)
                 .join(", and "),
-              sure = this.armed === `vp-${p.name}`;
+              sure = this.asks(`vp-${p.name}`);
             return this.row(
               t,
               `v-${p.name}`,
@@ -340,9 +340,9 @@ export class Links extends Oncall {
           if (v || both) this.arm(id, cx, () => act(v ? "on" : "off"));
           else act("off");
         },
-        { off: off || this.busy || this.frozen, name },
+        { off: off || this.busy || this.frozen, name, asks: this.asks(id) },
       ),
-      this.armed === id && note(t, sure),
+      this.asks(id) && note(t, sure, false, fuse(t, id, this.asks(id))),
       null,
     );
   }

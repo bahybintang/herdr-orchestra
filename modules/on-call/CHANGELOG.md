@@ -10,6 +10,7 @@
 - No text of an alert can close the block that marks it as data.
 
 ### Changed
+- A button, answer or switch that waits for a second click shows it itself: orange or red, a pointer, and a bar that runs out in the 4 seconds you have. It stays under your mouse. What the click does stands below it, no longer above it.
 - The web page is one design with Herdr, after [T3 Code](https://github.com/pingdotgg/t3code): one list with everything, what you open beside it, one Settings window, one page for the connections, light and dark. On a phone the list is the first page. New on it: repeated bugs, mutes, your opinion on a page, joined alerts, the handover, and the agents of an alert.
 - A function whose program is missing (crew, VPN, AWS login, Tailscale, TailRemote, Slack) is left out of the web page and its settings.
 

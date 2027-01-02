@@ -627,7 +627,7 @@ export class Outside extends Forms {
       tabs(t, "mode", modes, mode, (m) => this.setMode(r, m, m === "line" ? this.compose.line : null));
     if (!w) return this.dock(t, this.box_(t, "msg", [to || text(t, "To the orchestrator", "small", "muted").px(6)]));
     const id = `send-${mode}-${r.id}`,
-      on = this.armed === id,
+      asks = this.asks(id),
       send = under(
         id,
         sendButton(
@@ -639,8 +639,9 @@ export class Outside extends Forms {
             ),
           !(said || w.empty) || this.busy,
           w.label,
+          asks,
         ),
-        on && note(t, w.sure),
+        asks && note(t, w.sure),
         null,
       );
     return this.dock(
@@ -675,7 +676,7 @@ export class Outside extends Forms {
               { small: true, kind: "quiet" },
             ),
         ].filter(Boolean),
-        [text(t, on ? "" : w.label, "small", "muted").flex_none(), send],
+        [text(t, asks ? "" : w.label, "small", "muted").flex_none(), send],
       ),
     );
   }

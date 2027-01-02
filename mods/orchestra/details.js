@@ -198,13 +198,14 @@ export class Details extends Sheet {
       fact = ([pic, n, v]) =>
         h_flex()
           .w_full()
-          .h(30)
+          .min_h(30)
+          .py(4)
           .px(4)
           .gap(10)
           .items_center()
           .child(icon(t, pic, 16))
           .child(text(t, n, "body", "muted").flex_none())
-          .child(text(t, v).flex_1().min_w(0).truncate().text_right());
+          .child(text(t, v).flex_1().min_w(0).text_right());
     const events = (past?.events ?? [])
         .filter((e) => !["working", "stopped", "continued"].includes(e.kind))
         .slice(-14)

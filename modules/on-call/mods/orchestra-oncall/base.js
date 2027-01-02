@@ -4,6 +4,7 @@ import { h_flex, v_flex, InputState, ScrollHandle, TextView } from "gpui-base";
 import { closeOverlay, exec, home, notify, props, settings } from "herdr";
 import {
   SIZE,
+  WAIT,
   area,
   bare,
   button,
@@ -104,6 +105,10 @@ export class Base extends View {
     return button(t, id, label, action, more === true ? { kind: "main" } : more || {});
   }
 
+  // Does this one wait for its second click? What ui.js draws for it: false, "set" or "runs".
+  asks(id) {
+    return this.armed === id && (this.burns ? "runs" : "set");
+  }
   // The first click asks, a second within four seconds does it. A double-click is one click: what comes in the first
   // 0.6 s does not count.
   arm(id, cx, action) {
@@ -116,22 +121,29 @@ export class Base extends View {
     }
     this.armed = id;
     this.armedAt = now;
-    cx.timer.after(4000, (cx) => {
+    this.burns = false;
+    cx.timer.after(50, (cx) => {
+      if (this.armed !== id || this.armedAt !== now) return;
+      this.burns = true; // the bar is drawn full first, then it shrinks
+      cx.notify();
+    });
+    cx.timer.after(WAIT, (cx) => {
       if (this.armed === id && this.armedAt === now) {
         this.armed = null;
         cx.notify();
       }
     });
   }
-  // The button keeps its text and width; what the second click does stands below it.
+  // The button keeps its text and width; what the second click does stands below it. `always`: also while something
+  // else is still running.
   twice(t, id, label, sure, action, more) {
     const o = more === true ? { kind: "main" } : more || {},
-      on = this.armed === id;
-    if (this.busy || this.frozen) return button(t, id, label, action, { ...o, off: true });
+      asks = this.asks(id);
+    if ((this.busy || this.frozen) && !o.always) return button(t, id, label, action, { ...o, off: true });
     return under(
       id,
-      button(t, id, label, (cx) => this.arm(id, cx, action), { ...o, on }),
-      on && note(t, sure, o.kind === "danger"),
+      button(t, id, label, (cx) => this.arm(id, cx, action), { ...o, asks }),
+      asks && note(t, sure, o.kind === "danger"),
       null,
     );
   }
@@ -182,7 +194,7 @@ export class Base extends View {
         },
         { ...more, on: open, off: more.off || this.busy || this.frozen },
       ),
-      open && menu(t, `${id}-menu`, items, this.armed, more.width),
+      open && menu(t, `${id}-menu`, items, (arm) => this.asks(arm), more.width),
       (cx) => shut(cx),
       more.anchor,
     );

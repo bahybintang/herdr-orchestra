@@ -4,6 +4,11 @@ What changed for the people who use Herdr Orchestra. The on-call agent has [its 
 
 Update: `git pull`, then `./module install <name>` for each part you use. Each install prints how to go back.
 
+## Not released yet
+
+- **You see when a button waits for a second click.** The button, menu row, answer or switch you clicked turns orange (red when it ends something), shows a pointer, and has a bar that runs out in the 4 seconds you have. It stays under your mouse, so the second click needs no movement.
+- Long text in a menu is no longer cut off at the lower edge: "Click again. This chat moves to History" goes on in a second line, and the menu grows with it. Folder and branch in the details also go on in a second line.
+
 ## 1.7.0, 2 January 2027
 
 - **Proof behind "done".** A worker's report now says for each claim how it was checked and what that showed, and what was not checked. crew reads back itself what it can: pull requests, commits with their checks, workflow runs and releases on GitHub, Jira tickets, Slack messages and drafts, files, pages that need no login. Everything else, such as a cluster or a cloud account, is marked as the worker's word. You find it under "Proof" on the task's page and in History.

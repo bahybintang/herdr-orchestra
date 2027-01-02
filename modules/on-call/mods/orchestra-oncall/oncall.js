@@ -5,6 +5,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { exec, home, notify, readTextFile, run, setShared, shared, window } from "herdr";
 import { Forms } from "./forms.js";
 import {
+  again,
   EDGE,
   WIDEST,
   leads,
@@ -667,9 +668,11 @@ export class Oncall extends Forms {
   haveButton(t, key, a, label, strong = true) {
     const x = this.answers?.[a.id],
       id = `${key}-${a.id}`,
-      on = this.armed === id,
       go = (text, sure, s) =>
-        this.button(t, id, on ? sure : text, (cx) => this.arm(id, cx, (cx) => this.haveIt(a.id, a.tiny, cx)), s || on);
+        this.twice(t, id, text, sure, (cx) => this.haveIt(a.id, a.tiny, cx), {
+          kind: s ? "main" : "normal",
+          always: true,
+        });
     if (x?.busy) return this.dead(t, `Telling ${tools(this.oc).who}…`);
     if (x?.ok) return this.dead(t, x.warn ? "Yours, one tool has not confirmed it" : "Yours, confirmed");
     return x?.why
@@ -1149,7 +1152,7 @@ export class Oncall extends Forms {
           .join(" ")
       : [m.p || m.b, differ].filter(Boolean).join(" ");
     const on = sw ? plan.cur !== "off" : Boolean(s?.enabled.on),
-      stop = this.armed === "duty",
+      asks = this.asks("duty"),
       row = (id, label, help, control, more) => setting(t, id, label, help, control, { tight: true, ...more });
     const flip = (v, cx) => {
       if (sw && v) {
@@ -1164,13 +1167,13 @@ export class Oncall extends Forms {
     };
     const has = sw ? !this.doing : live,
       sure =
-        stop &&
-        says(
+        asks &&
+        again(
           t,
+          "duty",
           on ? `Click again to turn it off${sw ? back2 : ""}` : "Click again to turn it on by your schedule",
-          "small",
-          "blocked",
-        ).w_full();
+          asks,
+        );
     const below = [
         this.busy && this.progress(t),
         sure,
@@ -1191,7 +1194,7 @@ export class Oncall extends Forms {
         "duty-row",
         calm ? "On duty" : m.h,
         help,
-        has && toggle(t, "duty", on, flip, { off: Boolean(this.busy || plan?.p?.stopping), name: "On-call" }),
+        has && toggle(t, "duty", on, flip, { off: Boolean(this.busy || plan?.p?.stopping), name: "On-call", asks }),
         {
           tone: m.page || m.old || (!s && this.oc?.error) ? "blocked" : "muted",
           below: below.length ? v_flex().w_full().gap(8).children(below) : null,

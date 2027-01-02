@@ -71,7 +71,7 @@ export class Bar extends Details {
               ).font_medium(),
             )
             .child(icon(t, "chevron-down", 14)),
-          () => this.pop("home", 260, 4),
+          () => this.pop("home", 290),
           { kind: "quiet", small: true, tip: "Chat menu", name: "Chat menu" },
         ).px(6),
       );
@@ -151,7 +151,6 @@ export class Bar extends Details {
           mod: "orchestra-side",
           kind: "popup",
           width: 220,
-          height: 260,
           props: { menu: "tab", tab: b.id, space: w.id },
         });
       return h_flex()
@@ -206,8 +205,9 @@ export class Bar extends Details {
     ];
   }
 
-  pop(kind, width, rows) {
-    openOverlay({ mod: "orchestra", kind: "popup", width, height: rows * 28 + 18 + 9, props: { role: "menu", kind } });
+  // As high as its rows: one that waits for its second click can take two lines.
+  pop(kind, width) {
+    openOverlay({ mod: "orchestra", kind: "popup", width, props: { role: "menu", kind } });
   }
 
   popMenu(t) {
@@ -241,7 +241,11 @@ export class Bar extends Details {
           }),
       },
     ];
-    return menu(t, "pop", rows, this.armed, 258).mt(0).border(0).rounded(0).shadow_none();
+    return menu(t, "pop", rows, (arm) => this.asks(arm), 288)
+      .mt(0)
+      .border(0)
+      .rounded(0)
+      .shadow_none();
   }
 
   // ---- the sidebar's bottom: the limits in one line, and the fixed place of every page. On a page the line is the way

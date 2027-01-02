@@ -58,7 +58,7 @@ seven icons      |
 - **Dark is grayish black, not black.** The user chose this over T3 Code's black: `#17191d` for the main area and the terminals, `#101114` for the sidebar, `#1d1f24` for cards and windows,
   `#25272b` for menus, `#2c2e31` for what is raised. The first two, the menus and the raised ones are Herdr's own "graphite"; hover, chosen, borders and fields are its thin layers of white. No surface is `#000000`.
 - Colors are theme names, never hex. `foreground` for content, `muted` for the rest of what is meant to be read, `dim` only for placeholders and what is off.
-- One blue: the one filled button, the chosen thing, links. `ansi5` needs you, `ansi4` works, `ansi2` done, `working` warns, `blocked` failed or ends something.
+- One blue: the one filled button, the chosen thing, links. `ansi5` needs you, `ansi4` works, `ansi2` done, `working` warns and marks what waits for a second click, `blocked` failed or ends something.
   A color always has a word or a sign beside it.
 - Borders are 1 and quiet. A card has a border and a slightly lighter ground, no shadow.
 - Icons are Lucide, 16 in rows and 14 beside small text (`mods/orchestra/icons`, its license is in the same folder).
@@ -82,13 +82,20 @@ seven icons      |
 - A number that cannot be used stays as it was typed, is not saved, and what is allowed stands below it ("Whole number, 1 to 60"). A limit is there only when another value would break something or mean nothing, never to keep the clicks few. The program checks the same limits.
 - A time is typed as people say it: `90m`, `3h`, `2d`, `18:00` or a date. A few ready lengths may stand beside it. The button names the time that comes out, so nothing is guessed.
 - What was clicked shows at once, also while the setting before it is still being saved. A save that fails brings the old value back, with the reason. What is changed elsewhere shows within 10 seconds, but not in a field that is in use.
-- One filled button (`main`) per view: the answer to what is on screen. An open menu or an armed button is outlined.
+- One filled button (`main`) per view: the answer to what is on screen. An open menu is outlined; a button that waits for its second click looks as in section 4.
 - A button that cannot work is outlined and grey, and the reason stands near it.
 
 ## 4. The second click
 
 Only for what is sent in the user's name, given away, opened to others, stopped or lost. Not for a setting that is easy to put back.
-The button keeps its text, width and place. Below it stands what the next click does: "Click again to merge #12 into main". It takes the first click back after 4 seconds.
+
+**The cue is on what was clicked, and the second click lands without moving the mouse.** It is the same everywhere: `working` for its line and its light ground (`blocked` when it ends something), the icon `mouse-pointer-click`, and a bar that runs out in the 4 seconds after which the first click is taken back.
+
+- **Button:** same text, width, height and place. The pointer stands in the padding, the bar on the lower edge. Below it stands what the next click does: "Click again to merge #12 into main". Never a second button, and nothing above it that pushes it away.
+- **Row of a menu, answer:** the row itself says it, and grows by one line. Every row that waits is as high as every other (two lines), so the row under the mouse stays there when another one closes.
+- **Switch:** orange with the pointer on its knob. The words and the bar stand below.
+- **No fixed height** for a menu or a row with such words: they go on in a second line. Keep them to two.
+- **Parts:** `twice()`, `menuButton()` and `asks()` in `kit/base.js`; `button`, `menuRow`, `choice`, `toggle`, `again` and `note` in `kit/ui.js`. On the web page `Twice`, `SwitchTwice` and `Again`. Draw none of it by hand.
 
 ## 5. Words
 

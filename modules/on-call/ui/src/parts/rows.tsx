@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react'
 import { back } from '../lib/route'
 import type { Tone } from '../lib/types'
 import { cx } from '../lib/cx'
-import { Button, NoteSlot, Spin } from './controls'
+import { Again, Button, NoteSlot, Spin, type Said } from './controls'
 
 export const TEXT: Record<Tone, string> = { fg: 'text-fg', muted: 'text-muted', warn: 'text-warn', bad: 'text-bad', ok: 'text-ok', blue: 'text-blue', purple: 'text-purple' }
 export const Tag = ({ tone, children }: { tone: Tone; children: ReactNode }) => <span className={cx('tag', TEXT[tone])}>{children}</span>
@@ -15,14 +15,14 @@ export const Rows = ({ children, label, className }: { children: ReactNode; labe
 interface Row { name: ReactNode; help?: ReactNode; tone?: Tone; tight?: boolean; wide?: boolean | 'fill'; said?: string | false; bad?: string | false; children?: ReactNode; below?: ReactNode; href?: string; onClick?: () => void; open?: boolean }
 /** The one row for a setting, a switch, a connection and a state: name and one line of help at the left, control or state at the right. `wide`: the control goes below the text where there is no room, `fill`: over the whole width. */
 export function Setting({ name, help, tone = 'muted', tight, wide, said, bad, children, below, href, onClick, open }: Row) {
-  const [note, setNote] = useState<string | null>(null), pad = tight ? 'px-3 py-2' : 'px-4 py-3', leads = !!href || !!onClick
+  const [note, setNote] = useState<Said>(null), pad = tight ? 'px-3 py-2' : 'px-4 py-3', leads = !!href || !!onClick
   const text = <span className={cx('min-w-0 flex-1', wide && 'basis-52')}><span className="flex flex-wrap items-center gap-x-2 font-medium [overflow-wrap:anywhere]">{name}{said && <span role="status" className="text-meta font-normal text-ok">{said}</span>}</span>
     {help && <span className={cx('block text-small [overflow-wrap:anywhere]', TEXT[tone])}>{help}</span>}{bad && <span role="alert" className="block text-small text-bad">{bad}</span>}</span>
   const inner = <>{text}{children != null && <span className={cx('flex max-w-full shrink-0 items-center gap-2', wide === 'fill' ? 'max-sm:grow max-sm:flex-wrap' : wide && 'ml-auto')}>{children}</span>}{leads && <ChevronRightIcon aria-hidden className={cx('size-4 shrink-0 text-muted transition-transform', open && 'rotate-90')} />}</>
   const box = cx('flex w-full items-center gap-x-4 gap-y-2 text-left', wide && 'flex-wrap', pad), lead = cx(box, 'hover:bg-hover focus-visible:-outline-offset-2')
   return <NoteSlot value={setNote}><div className={cx(tight && 'min-h-9')}>
     {href ? <a href={href} className={lead}>{inner}</a> : onClick ? <button type="button" aria-expanded={open} className={lead} onClick={onClick}>{inner}</button> : <div className={box}>{inner}</div>}
-    <p role="status" className={cx('text-small text-warn', note && (tight ? 'px-3 pb-2' : 'px-4 pb-3'))}>{note}</p>
+    <Again note={note} className={tight ? 'px-3 pb-2' : 'px-4 pb-3'} />
     {below && <div className={tight ? 'px-3 pt-1 pb-3' : 'px-4 pb-3'}>{below}</div>}
   </div></NoteSlot>
 }
