@@ -91,7 +91,7 @@ def main():
     add(
         "corrections",
         corrections.cmd_corrections,
-        "what the user corrected in several tasks: a weekly question each, and what they decided",
+        "what the user corrected in several tasks: a question each, twice a week, and what they decided",
         o("do", nargs="?", default="status", choices=["status", "now", "tick"]),
         flag("--dry-run", "only show what it would ask"),
     )

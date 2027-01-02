@@ -171,7 +171,7 @@ class T(unittest.TestCase):
         self.assertIn("Drafts are too long", self.go(dry=True))
         self.assertEqual(self.c.raw(self.c.STATE), before)
 
-    def test_once_a_week_and_again_the_next_day_after_a_failure(self):
+    def test_once_each_time_and_again_the_next_day_after_a_failure(self):
         self.go("tick")
         self.go("tick")
         self.assertEqual(len(self.asked), 1)
@@ -189,6 +189,15 @@ class T(unittest.TestCase):
         self.answer = []
         self.go("tick")
         self.assertEqual(len(self.asked), 3)
+
+    def test_monday_and_thursday_from_nine(self):
+        at = lambda *d: __import__("datetime").datetime(2027, 1, *d).timestamp()
+        last = self.c.last_turn
+        self.assertEqual(last(at(4, 8, 59)), at(1, 9) - 86400, "Monday before nine: Thursday's")
+        self.assertEqual(last(at(4, 9)), at(4, 9))
+        self.assertEqual(last(at(6, 23)), at(4, 9), "Wednesday")
+        self.assertEqual(last(at(7, 9, 1)), at(7, 9), "Thursday")
+        self.assertEqual(last(at(10, 12)), at(7, 9), "Sunday")
 
     def test_little_to_read_asks_nobody(self):
         self.c = crew()

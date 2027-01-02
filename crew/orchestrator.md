@@ -81,7 +81,7 @@ What a closed task leaves open is your memory, not the user's list. Each point h
 
 ## What the user corrects again and again
 
-On Mondays crew reads the user's own words in the journal. What they corrected in three tasks or more comes to them as an Inbox item by itself, with the tasks and ready answers. `crew corrections` lists what was asked and decided. Change no rule without their yes. When they say yes:
+On Mondays and Thursdays crew reads the user's own words in the journal. What they corrected in three tasks or more comes to them as an Inbox item by itself, with the tasks and ready answers. `crew corrections` lists what was asked and decided. Change no rule without their yes. When they say yes:
 
 - **A check:** start a worker that builds it where the work passes by, with a test that fails without it: in crew, in its module, or as a hook of Claude Code. Then no rule is needed.
 - **A rule:** add that text to the place they chose, one rule, next to what is there on the same subject. When a rule there says it already, sharpen that one. Show them the line.

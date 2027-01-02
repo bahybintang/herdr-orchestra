@@ -1,9 +1,10 @@
-"""Once a week: what the user corrected in several tasks becomes one question in the Inbox each: a check, a rule, or neither. It applies nothing."""
+"""Twice a week: what the user corrected in several tasks becomes one question in the Inbox each: a check, a rule, or neither. It applies nothing."""
 
 import datetime as dt, glob, json, os, re, time
 import follow, proof, sorter, store, tasks
 
 ENOUGH, MOST, BACK, ROOM = 3, 3, 120 * 86400, 200_000  # tasks, questions at a time, seconds to look back, letters
+DAYS = (0, 3)  # Monday and Thursday, from 09:00
 FEW = 10  # with fewer tasks than this there is nothing to learn yet
 RELAYED = re.compile(
     r"(?i)\b(from|by) the user\b|\bthe user('s| now| also)? (\w+ )?(say|said|want|ask|decid|prefer|wrote|typed|correct|reject|words|answer)"
@@ -153,7 +154,7 @@ def question(s, o):
         "note",
         f"Corrected in {o['tasks']} tasks: {o['about']}. Make it a rule?",
         kind="decision",
-        who="Found in your own words by the weekly look",
+        who="Found in your own words by the look at corrections",
         name="Orchestrator",
         ask=f"You corrected this in {o['tasks']} tasks:\n" + "\n".join(rows),
         context=context,
@@ -188,6 +189,14 @@ def look_for(s, now):
     return lines, [clean(g) for g in got], usd
 
 
+def last_turn(now):
+    """When the last look was due."""
+    d = dt.datetime.fromtimestamp(now)
+    days = (d - dt.timedelta(days=n) for n in range(8))
+    turns = (x.replace(hour=9, minute=0, second=0, microsecond=0) for x in days if x.weekday() in DAYS)
+    return next(x.timestamp() for x in turns if x <= d)
+
+
 def cmd_corrections(a):
     now = int(time.time())
     s = store.peek_state()
@@ -201,9 +210,8 @@ def cmd_corrections(a):
             print(f"  {h['item']:<5} {h['state']:<4} {h['about']}: {h['rule']}")
         return
     if a.do == "tick":
-        d = dt.datetime.fromtimestamp(now)
-        monday = (d - dt.timedelta(days=d.weekday())).replace(hour=9, minute=0, second=0, microsecond=0).timestamp()
-        if now < monday or c.get("at", 0) >= monday or now - c.get("tried", 0) < 86000:
+        turn = last_turn(now)
+        if c.get("at", 0) >= turn or now - c.get("tried", 0) < 86000:
             return
     if not a.dry_run:
         with store.state() as s:
