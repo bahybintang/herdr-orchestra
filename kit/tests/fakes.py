@@ -57,6 +57,22 @@ class Fakes:
         out, err = p.communicate(timeout=60)
         return p.returncode, out.strip(), err.strip()
 
+    def feed(self, text, *args):
+        """Runs it with this on standard input."""
+        r = subprocess.run(
+            [PY, "-I", self.program, *args], input=text, env=self.env, capture_output=True, text=True, timeout=60
+        )
+        return r.returncode, r.stdout.strip(), r.stderr.strip()
+
+    def prove(self, *refs):
+        """What its `proof` says of each reference, in order; (ref, want, ...) when more is claimed. None: not its own."""
+        refs = [r if isinstance(r, tuple) else (r,) for r in refs]
+        rows = [{"id": str(n), "ref": r[0], "want": list(r[1:])} for n, r in enumerate(refs)]
+        code, out, err = self.feed(json.dumps({"proof": rows}), "proof")
+        assert code == 0, err
+        got = json.loads(out)["proof"]
+        return [got.get(str(n)) and (got[str(n)]["state"], got[str(n)]["says"]) for n in range(len(refs))]
+
     # The user's own click: the program looks at its parents, and a test may itself run below an agent.
     def click(self, *args):
         code = f"import sys, runpy; sys.path.insert(0, {os.path.dirname(self.program)!r}); import outside; outside.by_agent = lambda: False; sys.argv = {[self.program, *args]!r}; runpy.run_path({self.program!r}, run_name='__main__')"

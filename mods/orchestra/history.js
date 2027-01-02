@@ -3,6 +3,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { exec, home } from "herdr";
+import { proofRows } from "./proof.js";
 import { Refresh } from "./refresh.js";
 import { EDGE, R, WIDEST, button, icon, letters, tag, text as says } from "./ui.js";
 import { clock, crew, money, plainText, day, go, hour2, hue, lasted, midnight, oneLine, two } from "./util.js";
@@ -269,6 +270,7 @@ export class History extends Refresh {
       );
     const live = x.state !== "closed",
       cost = this.costs?.tasks?.[x.id],
+      proof = proofRows(t, x.proof),
       fact = (k, v) =>
         v_flex()
           .flex_none()
@@ -315,6 +317,7 @@ export class History extends Refresh {
       x.note && this.say(t, x.note, "muted"),
       text("You asked", x.ask || "Not recorded"),
       x.outcome && text("Result", x.outcome),
+      proof.length > 0 && this.section(t, "Proof", ...proof),
       (x.decisions ?? []).map((d, n) =>
         this.section(
           t,

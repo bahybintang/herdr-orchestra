@@ -3,6 +3,7 @@
   prs.py list [--mine] [--old] [--search X]   what waits for the user, or what they opened
   prs.py show <link>                          one pull request with its conversation
   prs.py read                                 read GitHub now
+  prs.py proof                                crew gives links on standard input and gets back how they stand (docs/modules.md, Proof)
 `act` is the user's own click and refuses agents."""
 
 import argparse, contextlib, json, os, re, sys, time
@@ -161,6 +162,149 @@ def changes(a):
     print(json.dumps({"files": files[:150]}))
 
 
+def standing(rollup):
+    """(all checks, the names of the failed ones, the ones that run)."""
+    checks = [
+        {
+            "name": c.get("name") or c.get("context") or "check",
+            "state": (c.get("conclusion") or c.get("state") or "PENDING").upper(),
+        }
+        for c in rollup or []
+    ]
+    bad = ("FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE")
+    wait = ("PENDING", "EXPECTED", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED")
+    return checks, [c["name"] for c in checks if c["state"] in bad], [c for c in checks if c["state"] in wait]
+
+
+def in_words(checks, bad, wait):
+    return (
+        None
+        if not checks
+        else f"{len(bad)} failed: {', '.join(bad)[:80]}"
+        if bad
+        else f"{len(wait)} running"
+        if wait
+        else f"{len(checks)} passed"
+    )
+
+
+# ---- proof: how the things that a worker names stand now. Only reads
+GONE = re.compile(r"HTTP 4(04|10|22)|Could not resolve to|no commit found", re.I)
+
+
+def as_any(get):
+    """The answer of the first account that can see it, or None when none of them can."""
+    names = accounts()
+    if not names:
+        raise RuntimeError("gh is not logged in")
+    for n in names:
+        try:
+            return get(token(n), n)
+        except RuntimeError as e:
+            if not GONE.search(str(e)):
+                raise
+    return None
+
+
+def judge(now, checks, want, over=False):
+    """`now`: the words that are true of it. Failed checks count against it, and running ones leave it open, unless the worker said `red`. `over`: it ended, so nothing is waited for."""
+    _, bad, wait = checks
+    words = ", ".join([*now, *([f"checks: {x}"] if (x := in_words(*checks)) else [])])
+    miss = [w for w in want if w not in (*now, "green", "red")]
+    if miss:
+        return "fails", f"not {' and not '.join(miss)}: {words}"
+    if "red" in want:
+        return "holds", words
+    if bad:
+        return "fails", words
+    return ("wait" if wait and not over else "holds"), words
+
+
+def proof_pr(url, want):
+    f = as_any(
+        lambda env, n: {
+            **ask_json(
+                "gh", "pr", "view", url, "--json", "state,isDraft,reviewDecision,statusCheckRollup,reviews", env=env
+            ),
+            "me": n,
+        }
+    )
+    if f is None:
+        return "fails", "none of your GitHub accounts can see it"
+    last = {}
+    for r in f.get("reviews") or []:
+        if r.get("state") in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
+            last[(r.get("author") or {}).get("login")] = r["state"]
+    now = [f["state"].lower()]
+    if f.get("isDraft"):
+        now.append("draft")
+    if f.get("reviewDecision") == "APPROVED" or last.get(f["me"]) == "APPROVED":
+        now.append("approved")
+    if f.get("reviewDecision") == "REVIEW_REQUIRED":
+        now.append("review still needed")
+    return judge(now, standing(f.get("statusCheckRollup")), want, over=f["state"] != "OPEN")
+
+
+def proof_commit(repo, sha, want):
+    def get(env, _):
+        at = f"repos/{repo}/commits/{sha}"
+        c = ask_json("gh", "api", at, env=env)
+        runs = ask_json("gh", "api", f"{at}/check-runs?per_page=100", env=env).get("check_runs") or []
+        return c, runs + (ask_json("gh", "api", f"{at}/status", env=env).get("statuses") or [])
+
+    got = as_any(get)
+    if got is None:
+        return "fails", "this commit is not on GitHub"
+    c, all_ = got
+    # a run that did not end has "status", and "conclusion" only after that
+    checks = standing([{**x, "state": x.get("state") or x.get("status")} for x in all_])
+    if not checks[0] and time.time() - stamp(c["commit"]["committer"]["date"]) < 300 and "red" not in want:
+        return "wait", "on GitHub, its checks may not have started yet"
+    return judge(["on github"], checks, want)
+
+
+def proof_run(repo, n, want):
+    r = as_any(lambda env, _: ask_json("gh", "api", f"repos/{repo}/actions/runs/{n}", env=env))
+    if r is None:
+        return "fails", "none of your GitHub accounts can see this run"
+    words = f"{r.get('name') or 'run'}: {(r.get('conclusion') or r.get('status') or '').replace('_', ' ')}"
+    if r.get("status") != "completed":
+        return "wait", words
+    end = r.get("conclusion")
+    right = lambda w: end == "success" if w in ("green", "success") else end != "success" if w == "red" else end == w
+    return "holds" if all(map(right, want or ["green"])) else "fails", words
+
+
+def proof_release(repo, tag, want):
+    r = as_any(lambda env, _: ask_json("gh", "api", f"repos/{repo}/releases/tags/{tag}", env=env))
+    if r is None:
+        return "fails", "there is no such release"
+    now = ["draft" if r.get("draft") else "published"]
+    return judge(now, ([], [], []), want)
+
+
+def cmd_proof(a):
+    out = {}
+    for x in json.load(sys.stdin).get("proof") or []:
+        url, want = x["ref"].split("#")[0].split("?")[0].rstrip("/"), x.get("want") or []
+        repo = r"https://github\.com/([\w.-]+/[\w.-]+)"
+        try:
+            if m := re.match(PR_URL + r"(/|$)", url):
+                got = proof_pr(f"https://github.com/{m[1]}/pull/{m[2]}", want)
+            elif m := re.fullmatch(repo + r"/commit/([0-9a-f]{7,40})", url):
+                got = proof_commit(m[1], m[2], want)
+            elif m := re.match(repo + r"/actions/runs/(\d+)(/|$)", url):
+                got = proof_run(m[1], m[2], want)
+            elif m := re.fullmatch(repo + r"/releases/tag/([^/\s]+)", url):
+                got = proof_release(m[1], m[2], want)
+            else:
+                continue
+        except Exception as e:
+            got = "wait", f"GitHub could not be read: {clean(str(e))[:120]}"
+        out[x["id"]] = {"state": got[0], "says": clean(got[1])}
+    print(json.dumps({"proof": out}, ensure_ascii=False))
+
+
 def cmd_show(a):
     repo, num = split(a.ref)
     acct, env = account_for(a.ref, a.account)
@@ -177,15 +321,7 @@ def cmd_show(a):
     lines = []
     with contextlib.suppress(Exception):
         lines = ask_json("gh", "api", f"repos/{repo}/pulls/{num}/comments?per_page=100", env=env)
-    checks = [
-        {
-            "name": c.get("name") or c.get("context") or "check",
-            "state": (c.get("conclusion") or c.get("state") or "PENDING").upper(),
-        }
-        for c in f.get("statusCheckRollup") or []
-    ]
-    bad = [c["name"] for c in checks if c["state"] in ("FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED")]
-    wait = [c for c in checks if c["state"] in ("PENDING", "EXPECTED", "QUEUED", "IN_PROGRESS")]
+    checks, bad, wait = standing(f.get("statusCheckRollup"))
     verdict = {"APPROVED": "Approved", "CHANGES_REQUESTED": "Asked for changes", "DISMISSED": "Review dismissed"}
     name = lambda c, k="author": (c.get(k) or {}).get("login") or "someone"
     talk = (
@@ -220,13 +356,7 @@ def cmd_show(a):
                 ],
                 [
                     "Checks",
-                    None
-                    if not checks
-                    else f"{len(bad)} failed: {', '.join(bad)[:80]}"
-                    if bad
-                    else f"{len(wait)} running"
-                    if wait
-                    else f"{len(checks)} passed",
+                    in_words(checks, bad, wait),
                 ],
                 [
                     "Review",
@@ -349,6 +479,7 @@ def main():
     x.add_argument("--json", action="store_true")
     x = add("read", cmd_read)
     x.add_argument("--fresh", action="store_true")
+    add("proof", cmd_proof)
     x = add("act", cmd_act)
     x.add_argument("ref")
     x.add_argument("action")

@@ -51,6 +51,7 @@ A mod tells crew about its pages in its own `mod.json`. Herdr ignores the block,
 | `read` | a command that reads the other system now and keeps the result. crew runs it every few minutes, with the limits; `--fresh` means: after a change, so do not reuse a read that runs. Exit code 1 and one line when it fails |
 | `rows` | `{"file": "…", "inbox": true}`: what that read found, for Search and the Inbox, see below |
 | `check` | a command that looks after each read which items of the Inbox are settled, see below |
+| `proof` | a command that reads back what a worker claims in its done report, see below |
 | `ask` | a command for the orchestrator. It gets `list` or `show -- <id>` and prints text. The orchestrator runs it with `crew look <id of the page>` |
 | `new`, `seek` | the name of the action that makes a new one ("New ticket"), and the word for its rows in the hint of Search ("tickets") |
 | `window` | true: the page opens as a window of the mod over everything. It gets `props()`: `held`, a name in the shared state to empty when it closes, and `after`, what to open after Escape. `modules/claude-usage` does both |
@@ -102,6 +103,17 @@ Each message comes into the Inbox once, and stays when it leaves the list. A new
 ```
 
 `clear` takes items out of the Inbox with a reason; the user can bring them back, and what they keep is left alone. `points` notes the link of a draft, and with `sent` closes the point. `start` starts one task for those items: only for a choice that the user switched on, and only when each item still has that key. `done` is the command behind `crew pr-done`. `modules/drafts` is the short example, `asked.py` in `modules/github-prs` the long one.
+
+## Proof
+
+A worker names things in its done report: `crew report done "…" --check "SHOP-1 = Done"`. crew gives all of them to each `proof` on standard input, and a module answers only for what is its own:
+
+```json
+{"proof": [{"id": "0", "ref": "SHOP-1", "want": ["done"]}]}
+{"proof": {"0": {"state": "fails", "says": "In Progress, assigned to Kim Park"}}}
+```
+
+`ref` is what the worker named: a link, a key, an id. `want` has the words that must be true of it, in small letters, or is empty. `state` is `holds`, `fails` (it was read and is not so), `wait` (it still runs, or the other system did not answer: crew asks again every few minutes, for a day) or `unread`. `says` is how it stands now, in a few words, never the text of a message. Only read, and answer within 45 seconds. `modules/jira` is the short example.
 
 ## Costs
 

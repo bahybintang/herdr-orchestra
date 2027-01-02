@@ -1,7 +1,7 @@
 """The reads every few minutes: each module that has a `read`, then the checks. One at a time, never a write, no AI. And what chats cost."""
 
 import fcntl, json, os, re, signal, subprocess, time
-import checks, follow, modules, sorter, store
+import checks, follow, modules, proof, sorter, store
 
 
 def reads():
@@ -154,6 +154,9 @@ def fetch(only, say=lambda name: None):
     bad = out.setdefault("errors", {})
     at = out.setdefault("at", {})
     failed = {}
+    if not only:
+        say("proof")
+        proof.proof_again(time.time())
     now_on = {*reads(), *(f"{p['id']} check" for p in checks.checkers())}
     for k in {*at, *bad} - now_on:
         at.pop(k, None)
@@ -195,6 +198,9 @@ def cmd_cost(a):
     """What each open task cost: the module that knows prices works it out from the chats, and shows it under these names. Without such a module there are no costs."""
     s = store.peek_state()
     day = (store.load(sorter.SORTED, {"days": {}})["days"].get(time.strftime("%Y-%m-%d")) or {}).get("usd", 0)
+    look, more = s.get("corrections") or {}, 0
+    if time.strftime("%F", time.localtime(look.get("at", 0))) == time.strftime("%F"):
+        more = look.get("usd", 0)
     p = next((p for p in modules.pages() if p.get("cost")), None)
     if not p:
         store.save(f"{store.ROOT}/view/costs.json", {"tasks": {}})
@@ -229,7 +235,7 @@ def cmd_cost(a):
             )
     r = subprocess.run(
         [os.path.expanduser(p["cost"][0]), *p["cost"][1:]],
-        input=json.dumps({"items": items, "more": day}),
+        input=json.dumps({"items": items, "more": day + more}),
         capture_output=True,
         text=True,
         timeout=300,

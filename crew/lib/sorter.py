@@ -101,7 +101,7 @@ def sort_label(i, g, now):
     return {"need": "now", "todo": todo, "why": why, "until": until}
 
 
-def ask_sorter(rules, text, model):
+def ask_sorter(rules, text, model, shape=SORT_SHAPE, timeout=180):
     """One question to Claude without any tool, setting or memory: whatever a message says, nothing can happen but a wrong label."""
     r = subprocess.run(
         [
@@ -119,14 +119,14 @@ def ask_sorter(rules, text, model):
             "--output-format",
             "json",
             "--json-schema",
-            json.dumps(SORT_SHAPE),
+            json.dumps(shape),
             "--system-prompt",
             rules,
         ],
         input=text,
         capture_output=True,
         text=True,
-        timeout=180,
+        timeout=timeout,
         cwd=f"{store.ROOT}/view",
     )
     d = json.loads(r.stdout or "{}")

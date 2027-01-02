@@ -30,6 +30,8 @@ Add the crew orchestrator to my Herdr: clone https://github.com/bahybintang/herd
 
 - **The orchestrator** is a Claude Code session with the command `crew`. It cannot edit files: work goes to a worker. Your own rules for it go in `~/.crew/CLAUDE.local.md`, which no update touches.
 - **A worker** is a Claude Code session in a tab of its own. It reports with `crew report`.
+- **Proof:** "done" comes with what was checked, how, and what it showed. crew reads back what it can, such as a pull request, a ticket or a file, and marks the rest as the worker's word.
+- **Corrections:** once a week, what you corrected in three tasks or more becomes a question in the Inbox: make it a check, a rule, or neither. It sends your own words from the journal, and the rules that Claude reads on this Mac, to Claude.
 - **The recorder** is a small background job. It follows the sessions and keeps the lists that the window shows.
 - **The Inbox** has worker questions, permission prompts, things you put off, and the Slack and Jira items that need you. A small model sorts new Slack and Jira items; it only labels them, and what it sets aside stays visible with the reason.
 

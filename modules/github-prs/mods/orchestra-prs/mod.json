@@ -74,7 +74,13 @@
       "settings"
      ],
      "with": "crew"
-    }
+    },
+    "proof": [
+     "/usr/bin/python3",
+     "-I",
+     "{mod}/prs.py",
+     "proof"
+    ]
    }
   ]
  }

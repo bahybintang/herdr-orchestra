@@ -53,6 +53,12 @@
       "Start a worker on it, investigate only",
       "Start a worker on this: investigate only, change nothing."
      ]
+    ],
+    "proof": [
+     "/usr/bin/python3",
+     "-I",
+     "{mod}/slack.py",
+     "proof"
     ]
    }
   ]

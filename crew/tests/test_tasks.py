@@ -197,7 +197,9 @@ class T(unittest.TestCase):
         self.assertIn("--resume", self.opened()[-1]["argv"])
         self.assertIn(("agent.focus", {"terminal": "t2"}), self.calls)
         self.assertIn("still open", self.run_("resume", "c1"))
-        self.assertEqual(self.kinds("c1"), ["asked", "started", "update", "question", "done", "closed", "resumed"])
+        self.assertEqual(
+            self.kinds("c1"), ["asked", "started", "update", "question", "done", "proof", "closed", "resumed"]
+        )
 
     def test_what_may_not_be_closed(self):
         self.start()

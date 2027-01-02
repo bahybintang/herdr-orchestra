@@ -20,7 +20,13 @@
      "after": [
       "slack"
      ]
-    }
+    },
+    "proof": [
+     "/usr/bin/python3",
+     "-I",
+     "{mod}/drafts.py",
+     "proof"
+    ]
    }
   ]
  }

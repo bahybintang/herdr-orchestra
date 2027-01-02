@@ -1,7 +1,7 @@
 """What the window reads: view/board.json and view/history.json, made from the state after each change."""
 
 import datetime as dt, json, os, re, time
-import follow, leftover, store
+import follow, leftover, proof, store
 
 
 def group(t):
@@ -100,6 +100,7 @@ def render(s):
             "now": line_now(t),
             "tags": tags(t),
             "held": waits(t),
+            "proof": proof.proof_card(t),
             "ask": (t.get("ask") or "")[:400],
             "question": bool(
                 (t.get("needs_you") or t.get("question")) and t.get("terminal") and t.get("status") != "blocked"
@@ -173,6 +174,7 @@ def render(s):
                 )
             },
             "ask": (t.get("ask") or "")[:700],
+            "proof": proof.proof_card(t),
             "events": ev.get(t["id"], [])[-40:],
             "spans": spans(ev.get(t["id"], []), time.time() - 14 * 86400),
         }
@@ -194,6 +196,7 @@ def render(s):
                 events=[],
                 decisions=[],
                 links=[],
+                proof=None,
             )
     store.save_new(f"{store.ROOT}/view/history.json", {"tasks": hist, "mains": s["mains"][-60:], "colors": colors})
 

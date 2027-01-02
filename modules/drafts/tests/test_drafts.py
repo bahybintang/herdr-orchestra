@@ -77,6 +77,14 @@ class T(unittest.TestCase):
         self.assertIn("Gmail: gws is not installed", d["error"])
         self.assertEqual(self.check(), {})
 
+    def test_proof(self):
+        mail, here, gone = "r-1234567890123456", "Dr0AAAAAAAA", "Dr0BBBBBBBB"
+        self.f.say("gws", "drafts list", {"drafts": [{"id": mail}]})
+        got = self.f.prove(here, (here, "sent"), gone, (gone, "sent"), mail, "ACME-1")
+        self.assertEqual([x and x[0] for x in got], ["holds", "fails", "fails", "unread", "holds", None])
+        self.f.say("slackcli", "list-drafts", "", code=1, err="signed out")
+        self.assertEqual(self.f.prove(here)[0][0], "wait")
+
 
 if __name__ == "__main__":
     unittest.main()

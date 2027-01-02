@@ -67,6 +67,7 @@ PAGE = {
     "points": [argv, A_COMMAND],
     "status": [argv, A_COMMAND],
     "read": [argv, A_COMMAND],
+    "proof": [argv, A_COMMAND],
     "ask": [argv, A_COMMAND],
     "cost": [argv, A_COMMAND],
     "feed": [filed, A_FILE],

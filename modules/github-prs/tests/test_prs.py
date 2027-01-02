@@ -194,6 +194,59 @@ class T(unittest.TestCase):
         )
         self.assertEqual(body, {"body": "Hm", "commit_id": SHA, "path": "a:b.txt", "side": "RIGHT", "line": 4})
 
+    def pr(self, **k):
+        f = self.f
+        f.say("gh", "auth status", "account robin (keyring)")
+        f.say("gh", "auth token", "t0")
+        f.say("gh", "pr view", {**PR, **k})
+
+    def test_proof_of_a_pull_request(self):
+        good = [{"name": "build", "conclusion": "SUCCESS"}]
+        self.pr()
+        bad, seen, merged = self.f.prove(URL, (URL, "open", "red"), (URL, "merged"))
+        self.assertEqual(bad, ("fails", "open, review still needed, checks: 1 failed: build"))
+        self.assertEqual(seen[0], "holds", "the worker said that they are red")
+        self.assertEqual(merged[0], "fails")
+        self.assertEqual(self.f.prove((URL, "open"))[0][0], "fails", "open and red is not fine by itself")
+        self.pr(statusCheckRollup=[{"name": "build", "status": "IN_PROGRESS", "conclusion": ""}])
+        self.assertEqual(self.f.prove((URL, "open"))[0], ("wait", "open, review still needed, checks: 1 running"))
+        self.pr(state="MERGED", statusCheckRollup=good, reviewDecision="APPROVED")
+        self.assertEqual(self.f.prove((URL + "/files", "merged", "approved"))[0][0], "holds")
+        mine = [{"author": {"login": "robin"}, "state": "APPROVED"}]
+        self.pr(reviews=mine, statusCheckRollup=good)
+        self.assertEqual(self.f.prove((URL, "approved"))[0][0], "holds", "the user's own approval counts")
+        self.pr(reviews=[*mine, {"author": {"login": "robin"}, "state": "DISMISSED"}], statusCheckRollup=good)
+        self.assertEqual(self.f.prove((URL, "approved"))[0][0], "fails", "until it is dismissed")
+
+    def test_proof_of_a_commit_a_run_and_a_release(self):
+        at = "https://github.com/acme/site"
+        self.pr()
+        api = lambda path, out, **k: self.f.say("gh", f"api repos/acme/site/{path}", out, **k)
+        one = lambda **k: {"check_runs": [{"name": "test", **k}]}
+        runs = f"commits/{SHA}/check-runs?per_page=100"
+        api(f"commits/{SHA}", {"commit": {"committer": {"date": "2026-12-30T10:00:00Z"}}})
+        api(runs, one(status="completed", conclusion="failure"))
+        api(f"commits/{SHA}/status", {"statuses": []})
+        self.assertEqual(self.f.prove(f"{at}/commit/{SHA}")[0], ("fails", "on github, checks: 1 failed: test"))
+        api(runs, one(status="queued", conclusion=None))
+        self.assertEqual(self.f.prove(f"{at}/commit/{SHA}")[0][0], "wait")
+        api(f"commits/{SHA}", "", code=1, err="gh: No commit found for SHA (HTTP 422)")
+        self.assertEqual(self.f.prove(f"{at}/commit/{SHA}")[0], ("fails", "this commit is not on GitHub"))
+        api("actions/runs/5", {"name": "Apply", "status": "completed", "conclusion": "failure"})
+        run = f"{at}/actions/runs/5"
+        got = self.f.prove(run, (run, "red"), (run, "failure"), (run, "green"))
+        self.assertEqual([x[0] for x in got], ["fails", "holds", "holds", "fails"])
+        api("actions/runs/5", {"name": "Apply", "status": "in_progress", "conclusion": None})
+        self.assertEqual(self.f.prove(run)[0], ("wait", "Apply: in progress"))
+        api("releases/tags/v1", {"draft": False})
+        self.assertEqual(self.f.prove(f"{at}/releases/tag/v1")[0], ("holds", "published"))
+
+    def test_proof_leaves_the_rest_alone_and_does_not_guess(self):
+        self.pr()
+        self.assertEqual(self.f.prove("ACME-1", "https://github.com/acme/site"), [None, None])
+        self.f.say("gh", "pr view", "", code=1, err="error connecting to api.github.com")
+        self.assertEqual(self.f.prove(URL)[0][0], "wait", "GitHub down is not a false claim")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -187,6 +187,17 @@ class T(unittest.TestCase):
         k = self.f.file("known.json")
         self.assertEqual((k["me"], k["groups"]["groups"]), ("U0ME00002", {}))
 
+    def test_proof_never_has_the_text(self):
+        link = "https://x.slack.com/archives/C1/p1767239000000100"
+        say = lambda *a, **k: self.f.say("slackcli", "conversations get", *a, **k)
+        say({"message": {"user": "U0ME00001", "text": "private words", "ts": "1"}})
+        got = self.f.prove(link, "https://example.com/a")
+        self.assertEqual(got, [("holds", "the message is there, from you"), None])
+        say("", code=1, err='{"error":{"code":"not_found"}}')
+        self.assertEqual(self.f.prove(link)[0][0], "fails")
+        say("", code=1, err="signed out")
+        self.assertEqual(self.f.prove(link)[0][0], "wait")
+
 
 if __name__ == "__main__":
     unittest.main()

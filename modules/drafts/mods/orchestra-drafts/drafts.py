@@ -1,6 +1,7 @@
 #!/usr/bin/python3 -I
 """Drafts that a task left in Slack or Gmail: sent, changed or gone? It only reads, through `slackcli` and `gws`.
-drafts.py check   crew gives its open points on standard input and gets back what it found (docs/modules.md, Check)"""
+drafts.py check   crew gives its open points on standard input and gets back what it found (docs/modules.md, Check)
+drafts.py proof   crew gives ids of drafts and gets back whether they are still there, unsent (docs/modules.md, Proof)"""
 
 import base64, difflib, json, os, re, sys, time
 
@@ -23,6 +24,19 @@ def alike(a, b):
     return len(x) > 2 and difflib.SequenceMatcher(None, x, y, autojunk=False).ratio() >= 0.9
 
 
+gmail = lambda *a, **k: ask_json("gws", "gmail", "users", *a, "--params", json.dumps({"userId": "me", **k}))
+
+
+def slack_drafts(ws):
+    more = ["--workspace", ws] if ws else []
+    d = ask_json("slackcli", "messages", "list-drafts", "--limit", "200", *more, "--json")
+    return {x["draft_id"]: x for x in d["drafts"]}
+
+
+def mail_drafts():
+    return {x["id"]: x for x in gmail("drafts", "list", maxResults=200).get("drafts") or []}
+
+
 def check(d):
     """Ties open points to the user's drafts and says when one was sent. Never guesses: a draft that is gone without a matching sent message stays on the list."""
     want = [l for l in d.get("points") or [] if l.get("unsent")]
@@ -33,19 +47,13 @@ def check(d):
         return {}
     c, me = slack_account()
     ws = c.get("workspace")
-    gmail = lambda *a, **k: ask_json("gws", "gmail", "users", *a, "--params", json.dumps({"userId": "me", **k}))
     have = {}
     try:
-        have["slack"] = {
-            x["draft_id"]: x
-            for x in ask_json(
-                "slackcli", "messages", "list-drafts", "--limit", "200", *(["--workspace", ws] if ws else []), "--json"
-            )["drafts"]
-        }
+        have["slack"] = slack_drafts(ws)
     except Exception as e:
         bad.append(f"Slack: {e}")
     try:
-        have["mail"] = {x["id"]: x for x in gmail("drafts", "list", maxResults=200).get("drafts") or []}
+        have["mail"] = mail_drafts()
     except Exception as e:
         bad.append(f"Gmail: {e}")
     for l in want:
@@ -134,7 +142,30 @@ def check(d):
     return {"points": new, "error": clean("; ".join(bad))[:200]}
 
 
+def proof(d):
+    """Is the draft that a worker names there, unsent? One that is gone was sent or deleted: this does not say which."""
+    out = {}
+    have = {}
+    for x in d.get("proof") or []:
+        kind = (
+            "slack" if re.fullmatch(SLACK_DRAFT, x["ref"]) else "mail" if re.fullmatch(MAIL_DRAFT, x["ref"]) else None
+        )
+        if not kind:
+            continue
+        try:
+            if kind not in have:
+                have[kind] = slack_drafts(slack_account()[0].get("workspace")) if kind == "slack" else mail_drafts()
+        except Exception as e:
+            out[x["id"]] = {"state": "wait", "says": f"the drafts could not be read: {clean(str(e))[:120]}"}
+            continue
+        there, gone = x["ref"] in have[kind], "sent" in (x.get("want") or [])
+        out[x["id"]] = {
+            "state": ("fails" if there else "unread") if gone else "holds" if there else "fails",
+            "says": "there, not sent" if there else "not among your drafts: sent or deleted",
+        }
+    return {"proof": out}
+
+
 if __name__ == "__main__":
-    if sys.argv[1:] != ["check"]:
-        die(__doc__, 2)
-    print(json.dumps(check(json.load(sys.stdin)), ensure_ascii=False))
+    do = {"check": check, "proof": proof}.get(" ".join(sys.argv[1:])) or die(__doc__, 2)
+    print(json.dumps(do(json.load(sys.stdin)), ensure_ascii=False))

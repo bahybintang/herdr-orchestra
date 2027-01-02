@@ -5,6 +5,7 @@ import { layout, layoutOptions, run, shared } from "herdr";
 import { pages } from "./pages.js";
 import { openSheet as sheet } from "./open.js";
 import { SOURCES, mark, moduleSources } from "./source.js";
+import { proofRows } from "./proof.js";
 import { R, SIDE, button, card, heading, icon, letters, tabs, tag, text } from "./ui.js";
 import {
   HOME,
@@ -191,7 +192,8 @@ export class Details extends Sheet {
     const ask = this.side(t, x.id),
       past = this.past.tasks.find((p) => p.id === x.id),
       branch = branchOf(x.terminal),
-      needs = x.group === "needs";
+      needs = x.group === "needs",
+      proof = x.outcome ? proofRows(t, x.proof) : [];
     const ran = (past?.spans ?? []).reduce((n, [a, b]) => n + (b ?? Date.now() / 1000) - a, 0),
       fact = ([pic, n, v]) =>
         h_flex()
@@ -288,6 +290,7 @@ export class Details extends Sheet {
         ),
       )
       .when(Boolean(x.outcome), (el) => el.child(part("Result", this.md(t, `out-${x.id}`, x.outcome, 13))))
+      .when(Boolean(proof.length), (el) => el.child(part("Proof", ...proof)))
       .child(part("You asked", text(t, cut(oneLine(x.ask) || "–", 260), "small").w_full()))
       .when(x.links?.length > 0, (el) => el.child(part("Links", ...x.links.map((l, i) => this.link(t, `l-${i}`, l)))))
       .when(events.length > 0, (el) =>

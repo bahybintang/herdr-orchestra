@@ -1,7 +1,7 @@
 """Tasks: start, answer, report, close, open again."""
 
 import contextlib, json, os, re, sys, time, uuid
-import chats, checks, delivery, folders, follow, inbox, leftover, claude_models as models, store, views, window
+import chats, checks, delivery, folders, follow, inbox, leftover, claude_models as models, proof, store, views, window
 
 
 def find(s, ref):
@@ -70,8 +70,12 @@ REPORTING = """How to report (run these in your shell; the orchestrator (main ag
 - `crew report update "<one line>"` at real milestones only.
 - Do harmless steps without asking: look things up, test locally, prepare a draft that is not sent. Ask only for what needs the user's own yes or what only they know, and put everything you need in one question.
 - `crew report question "<question, with your recommendation>"` when you need a decision; then stop and wait.
-- `crew report done "<outcome in 1-5 lines>" --link <PR, ticket or file>` when finished; then stop.
-No secret values in any report."""
+- `crew report done "<outcome in 1-5 lines>" --link <PR, ticket or file>` when finished, with its proof; then stop. Check the result itself before you report, not only that a command ended well. Repeat each of these as needed, short:
+  - `--check "<link, key, id or path> = <state>"` for what crew can read back itself: a PR (`= merged`, `open`, `approved`; failed checks count against it unless you add `, red`), a commit, Actions run or release link, a commit on another git host (`<folder>@<sha>`), a Jira key (`= Done`), a Slack or email draft id (`= unsent`), a Slack message link, a file, a page that opens without a login.
+  - `--proof "<claim> | <how you checked> | <what it showed>"` for the rest: plan or apply counts and the live state after it, with context and time in UTC; an alert or finding with its time window and query; tests as x of x; a number with its source; what the user confirmed, in their words.
+  - `--unchecked "<what you did not check, and why>"`. Say it plainly: it is part of a good report.
+  When crew answers that something does not hold, correct it or the claim and report done again.
+No secret values in any report, also not in a command or its output."""
 
 
 def first_message(t):
@@ -404,6 +408,7 @@ def cmd_report(a):
         )
         if not t:
             store.die("No task belongs to this terminal. Pass --task <id>.")
+        rows = proof.parts(a) if a.kind == "done" else []
         tid, text = t["id"], store.clean(a.text)
         t["reported"] = int(time.time())
         t["links"] += [l for l in a.link if l not in t["links"]]
@@ -420,13 +425,32 @@ def cmd_report(a):
                 now=text,
                 since=int(time.time()),
                 finished=int(time.time()),
+                proof={
+                    "at": time.time(),
+                    "due": time.time(),  # the orchestrator hears of it once it is read, or from the recorder
+                    "rows": rows,
+                    "unchecked": [proof.hide(x) for x in a.unchecked],
+                    "links": a.link,
+                },
             )
-        if a.kind != "update":
+        if a.kind == "question":
             delivery.tell_main(
                 s, f"{tid} {label(t)} reports {a.kind}: {text}" + (f"\nLinks: {' '.join(a.link)}" if a.link else "")
             )
     store.event(tid, a.kind, text + (f"\n{' '.join(a.link)}" if a.link else ""), by="worker")
-    print("Reported.")
+    if a.kind != "done":
+        print("Reported.")
+        return
+    t = proof.prove(tid)
+    said = proof.proof_text(t) if t else ""
+    if t and proof.none(t):
+        print(
+            "Reported, without proof, and marked so. Have you checked it? Then report done again with --check or --proof."
+        )
+    elif t and proof.marks(t["proof"])[0]:
+        print(f"Reported, but it does not hold yet. Correct it, or the claim, and report done again.\n{said}")
+    else:
+        print("Reported.")
 
 
 def cmd_review(a):
@@ -445,6 +469,8 @@ def cmd_review(a):
 
 
 def cmd_close(a):
+    if store.by_agent():
+        proof.may_close(find(store.peek_state(), a.task), a.unproven)
     with store.state() as s:
         t = find(s, a.task)
         tid = t["id"]
@@ -474,14 +500,26 @@ def cmd_close(a):
             outbox=[],
         )
         t["links"] += [l for l in a.link if l not in t["links"]]
+        if a.unproven and t.get("proof"):
+            t["proof"]["why"] = proof.hide(a.unproven)
+        doubt = (
+            "no proof was given"
+            if proof.none(t)
+            else "not settled yet, you hear how it ends"
+            if t.get("proof") and proof.marks(t["proof"])[1]
+            else ""
+        )
         left = leftover.keep_open(s, t, a.open)
         path = f"{store.ROOT}/worktrees/"
         wt = t["folder"] if (t.get("folder") or "").startswith(path) else None
-    store.event(tid, "closed", outcome)
+    store.event(
+        tid, "closed", outcome + (f"\nClosed without full proof: {proof.hide(a.unproven)}" if a.unproven else "")
+    )
     if term and not a.keep_open:
         window.close_terminal(term)
     print(
         f"Closed {tid}  {label(t)}."
+        + (f"\nProof: {doubt}." if doubt else "")
         + "".join(
             f"\nOpen point {l['id']}{' (unsent draft)' if l['unsent'] else ''}{time.strftime(', back %d %b', time.localtime(l['day'])) if l['day'] else ', no day'}: {l['text'][:160]}"
             for l in left
@@ -618,6 +656,7 @@ def cmd_show(a):
             json.dumps(
                 {
                     **{k: t.get(k) for k in ("id", "ask", "outcome", "links", "decisions")},
+                    "proof": proof.proof_card(t),
                     "events": store.events_of({t["id"]}).get(t["id"], [])[-40:],
                 },
                 ensure_ascii=False,

@@ -112,7 +112,7 @@ Settings has what Herdr Orchestra and its modules keep. Colors, text size, machi
 - **It reads with your own logins,** through the command line tools you already use: `gh`, `acli`, `slackcli`, `claude`, and `gws` for one thing: with the module Drafts, when a closed task left an unsent Gmail draft, it looks in your drafts and that thread to see whether it was sent. It never asks for a password or keeps a token. The on-call agent reads its keys from the Mac's Keychain.
 - **It never comments, approves, merges, changes a ticket or sends a message by itself.** Those take your two clicks, and the commands behind them refuse an agent. The exception is the on-call agent, which you switch on yourself: on duty it acknowledges alerts and pages you, and it posts in the alert's internal Slack thread only if you allow that.
 - **Claude Code's own permissions stay as they are.** A worker that needs your yes waits for it, and the question is in your Inbox.
-- **Everything stays on your Mac:** tasks, chats and history are files in `~/.crew`, in `~/.oncall-agent` and in Herdr's own folder. Herdr Orchestra has no server and no telemetry of its own. What an agent reads goes to Claude, as in every Claude Code session. So do new Slack and Jira items when crew sorts them; you can turn that off.
+- **Everything stays on your Mac:** tasks, chats and history are files in `~/.crew`, in `~/.oncall-agent` and in Herdr's own folder. Herdr Orchestra has no server and no telemetry of its own. What an agent reads goes to Claude, as in every Claude Code session. So do new Slack and Jira items when crew sorts them; you can turn that off. Once a week crew also sends your own words from its journal, with your rule files, to find what you correct again and again.
 
 ## Limits
 

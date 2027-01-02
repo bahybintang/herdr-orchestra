@@ -4,6 +4,14 @@ What changed for the people who use Herdr Orchestra. The on-call agent has [its 
 
 Update: `git pull`, then `./module install <name>` for each part you use. Each install prints how to go back.
 
+## 1.7.0, 2 January 2027
+
+- **Proof behind "done".** A worker's report now says for each claim how it was checked and what that showed, and what was not checked. crew reads back itself what it can: pull requests, commits with their checks, workflow runs and releases on GitHub, Jira tickets, Slack messages and drafts, files, pages that need no login. Everything else, such as a cluster or a cloud account, is marked as the worker's word. You find it under "Proof" on the task's page and in History.
+- A report with wrong or missing proof still arrives, with a mark, so that nothing gets lost. Checks that still run are read again until they end, also after the task is closed. The orchestrator can close a task with proof that does not hold only with a reason, which stays with the task.
+- **What you correct again and again can become a rule.** On Mondays crew looks at your own words in its journal. What you corrected in three tasks or more becomes a question in the Inbox, with the tasks: make it a check, make it a rule, or neither. Nothing changes without your answer, and a "no" is not asked again. This is one call to Claude a week with the model of your workers, and it counts in Usage. Until you have ten tasks, it does not run.
+- Update the modules `github-prs`, `jira`, `slack` and `drafts` too: each reads back its own part. Without the update, that part is marked as the worker's word.
+- For who writes a module: `proof` in [docs/modules.md](docs/modules.md).
+
 ## 1.6.0, 1 January 2027
 
 - Nothing changes for you: same behaviour. The code is laid out in lines of at most 120, by ruff and prettier, and CI checks it. The two largest files of the window are now six. That each part is the same program as before was checked by comparing the parsed code.

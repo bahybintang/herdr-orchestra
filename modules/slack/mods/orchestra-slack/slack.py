@@ -3,6 +3,7 @@
   slack.py read     read Slack now
   slack.py list     the messages of the last days
   slack.py show <id>
+  slack.py proof    crew gives links to messages and gets back whether they are there (docs/modules.md, Proof)
 `act` is the user's own click in Settings and refuses agents."""
 
 import argparse, contextlib, json, os, re, sys, time
@@ -367,6 +368,34 @@ def cmd_show(a):
     )
 
 
+def cmd_proof(a):
+    """Is the message that a worker names there, and who wrote it? Never its text."""
+    out = {}
+    ws, me = config()["workspace"], known().get("me")
+    for x in json.load(sys.stdin).get("proof") or []:
+        if not re.match(r"https://[\w-]+(\.enterprise)?\.slack\.com/archives/\w+/p\d{10,}", x["ref"]):
+            continue
+        more = ["--workspace", ws] if ws else []
+        try:
+            d = ask_json("slackcli", "conversations", "get", "--permalink", x["ref"], *more, "--json")
+        except Exception as e:
+            gone = re.search(r"(?i)not.?found|no message", str(e))
+            out[x["id"]] = (
+                {"state": "fails", "says": "there is no such message"}
+                if gone
+                else {"state": "wait", "says": f"Slack could not be read: {clean(str(e))[:120]}"}
+            )
+            continue
+        m = d.get("message") or d
+        by = m.get("user")
+        out[x["id"]] = {
+            "state": "holds",
+            "says": "the message is there"
+            + (", from you" if me and by == me else ", from somebody else" if by and me else ""),
+        }
+    print(json.dumps({"proof": out}))
+
+
 # ---- its settings
 def names_for(key, d, now):
     """The names behind the ids, and who can be added: people and apps with a message come first."""
@@ -506,6 +535,7 @@ def main():
     add("read", cmd_read).add_argument("--fresh", action="store_true")
     add("list", cmd_list).add_argument("--search")
     add("show", cmd_show).add_argument("ref")
+    add("proof", cmd_proof)
     add("form", cmd_form)
     x = add("act", cmd_act)
     x.add_argument("ref")

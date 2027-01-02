@@ -141,6 +141,27 @@ class T(unittest.TestCase):
             self.f.click("act", "--value=Gone", "--", "ACME-1", "status")[2], "no such status"
         )  # acli says 0 for some failures
 
+    def test_proof(self):
+        say = lambda name, group, **k: self.f.say(
+            "acli", "workitem view", {"fields": {"status": {"name": name, "statusCategory": {"name": group}}, **k}}
+        )
+        say("In Progress", "In Progress", assignee={"displayName": "Kim"})
+        at = "https://acme.atlassian.net/browse/ACME-1"
+        got = self.f.prove(("ACME-1", "done"), at, at.replace("acme.", "other."), "Dr0AAAAAAAA")
+        self.assertEqual(got[0], ("fails", "In Progress, assigned to Kim"))
+        self.assertEqual((got[1][0], got[2], got[3]), ("holds", None, None))
+        say("Resolved", "Done", assignee=None, resolution=None)
+        self.assertEqual(
+            self.f.prove(("ACME-1", "done"), ("ACME-1", "resolved")),
+            [("holds", "Resolved, assigned to nobody, no resolution set")] * 2,
+        )
+        self.f.say(
+            "acli", "workitem view", "", code=1, err="✗ Error: Issue does not exist or you do not have permission"
+        )
+        self.assertEqual(self.f.prove("ACME-9")[0][0], "fails")
+        self.f.say("acli", "workitem view", "", code=1, err="no network")
+        self.assertEqual(self.f.prove("ACME-1")[0][0], "wait")
+
 
 if __name__ == "__main__":
     unittest.main()

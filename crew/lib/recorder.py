@@ -283,12 +283,13 @@ def tick(mem):
         [
             store.sh(sys.executable, "-I", store.CREW, "close", tid) for tid in over
         ]  # what a module asked for ends by itself
-    for job, every in (("fetch", c.get("fetch_minutes", 5) * 60), ("cost", 60), ("sort", 60)):
+    for job, every in (("fetch", c.get("fetch_minutes", 5) * 60), ("cost", 60), ("sort", 60), ("corrections", 600)):
         p = mem.get(job)
         if (p is None or p.poll() is not None) and now - mem.get(job + "_at", 0) > every:
             mem[job + "_at"] = now
             mem[job] = subprocess.Popen(
-                [sys.executable, "-I", store.CREW, job, *(["tick"] if job == "sort" else [])], stdin=subprocess.DEVNULL
+                [sys.executable, "-I", store.CREW, job, *(["tick"] if job in ("sort", "corrections") else [])],
+                stdin=subprocess.DEVNULL,
             )
     if not m:
         return True

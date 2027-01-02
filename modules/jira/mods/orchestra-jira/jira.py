@@ -3,6 +3,7 @@
   jira.py list [--search X]   the tickets assigned to the user
   jira.py show <KEY>          one ticket with its conversation
   jira.py read                read Jira now
+  jira.py proof               crew gives keys on standard input and gets back their status (docs/modules.md, Proof)
 `act` is the user's own click and refuses agents."""
 
 import argparse, contextlib, hashlib, json, os, re, sys, tempfile, time
@@ -238,6 +239,37 @@ def cmd_show(a):
     print(json.dumps(out) if a.json else show(out))
 
 
+def cmd_proof(a):
+    """How the tickets that a worker names stand now. Only reads."""
+    out = {}
+    for x in json.load(sys.stdin).get("proof") or []:
+        m = re.fullmatch(rf"(?:https://({HOST})/browse/)?([A-Z][A-Z0-9_]+-\d+)(?:\?\S*)?", x["ref"])
+        if not m:
+            continue
+        try:
+            if m[1] and m[1] != site():
+                continue
+            f = ask_json("acli", "jira", "workitem", "view", m[3], "--fields", "status,assignee,resolution", "--json")[
+                "fields"
+            ]
+        except Exception as e:
+            gone = re.search(r"(?i)does not exist|not found|404", str(e))
+            out[x["id"]] = (
+                {"state": "fails", "says": "no such ticket, or you cannot see it"}
+                if gone
+                else {"state": "wait", "says": f"Jira could not be read: {clean(str(e))[:120]}"}
+            )
+            continue
+        st = f["status"]
+        group = (st.get("statusCategory") or {}).get("name") or ""
+        miss = [w for w in x.get("want") or [] if w.lower() not in (st["name"].lower(), group.lower())]
+        says = [st["name"], f"assigned to {(f.get('assignee') or {}).get('displayName') or 'nobody'}"]
+        if group == "Done" and not f.get("resolution"):
+            says.append("no resolution set")
+        out[x["id"]] = {"state": "fails" if miss else "holds", "says": clean(", ".join(says))}
+    print(json.dumps({"proof": out}, ensure_ascii=False))
+
+
 def cmd_act(a):
     """The user's own click. --dry-run only prints the command."""
     if not a.dry_run:
@@ -375,6 +407,7 @@ def main():
     x.add_argument("ref")
     x.add_argument("--json", action="store_true")
     add("read", cmd_read).add_argument("--fresh", action="store_true")
+    add("proof", cmd_proof)
     x = add("act", cmd_act)
     x.add_argument("ref")
     x.add_argument("action")

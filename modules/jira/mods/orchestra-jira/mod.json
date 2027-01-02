@@ -72,6 +72,12 @@
       "Start a worker: up to a pull request",
       "Start a worker on this ticket: up to an open pull request. Do not merge, deploy or write to Jira."
      ]
+    ],
+    "proof": [
+     "/usr/bin/python3",
+     "-I",
+     "{mod}/jira.py",
+     "proof"
     ]
    }
   ]

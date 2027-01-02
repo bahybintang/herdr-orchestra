@@ -1,7 +1,7 @@
 """The commands, one line each."""
 
 import checks, argparse, sys
-import choices, inbox, leftover, modules, orchestrator, reading, recorder, sorter, store, tasks
+import choices, corrections, inbox, leftover, modules, orchestrator, reading, recorder, sorter, store, tasks
 
 
 def main():
@@ -87,6 +87,13 @@ def main():
         sorter.cmd_sort,
         "sorting of new Slack and Jira items",
         o("do", nargs="?", default="status", choices=["status", "on", "off", "now", "tick"]),
+    )
+    add(
+        "corrections",
+        corrections.cmd_corrections,
+        "what the user corrected in several tasks: a weekly question each, and what they decided",
+        o("do", nargs="?", default="status", choices=["status", "now", "tick"]),
+        flag("--dry-run", "only show what it would ask"),
     )
     add(
         "later",
@@ -194,6 +201,14 @@ def main():
         o("text"),
         o("--task"),
         links,
+        o(
+            "--check",
+            action="append",
+            default=[],
+            help="(done) what crew reads back itself: '<link, key, id or path> = <state>'",
+        ),
+        o("--proof", action="append", default=[], help="(done) '<claim> | <how it was checked> | <what it showed>'"),
+        o("--unchecked", action="append", default=[], help="(done) what was not checked"),
     )
     add("review", tasks.cmd_review, "mark a finished task as reviewed", task)
     add(
@@ -211,6 +226,7 @@ def main():
         links,
         flag("--force", "even if it is working"),
         flag("--keep-open", "leave its tab open"),
+        o("--unproven", help="why it is done although its proof does not hold"),
     )
     for name in ("points", "loose"):
         add(
